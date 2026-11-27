@@ -1,2 +1,3 @@
 offline_update_manual/ulist/*.ulist
+offline_update_manual/bundle/*.zip
 offline_update_manual/apt-offline-pkg.tar.gz

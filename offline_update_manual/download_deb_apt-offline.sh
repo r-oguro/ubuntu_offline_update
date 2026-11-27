@@ -27,3 +27,4 @@ mv -f -- "$archive_tmp" ../apt-offline-pkg.tar.gz
 popd >/dev/null
 sudo rm -rf -- ./apt-offline-pkg
 printf '作成しました: ./apt-offline-pkg.tar.gz（作業ディレクトリを削除しました）\n'
+printf 'apt-offline-pkg.tar.gzを対象ホストに転送して、install_deb_apt-offline.shでインストールしてください。\n'

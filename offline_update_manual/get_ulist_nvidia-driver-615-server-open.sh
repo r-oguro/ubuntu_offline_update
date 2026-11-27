@@ -1,9 +1,14 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+file_ulist=./ulist/nvidia-615-server-open.ulist
+file_bundle=./bundle/nvidia-615-server-open-bundle.zip
 packages=(
   "linux-headers-$(uname -r)"
   nvidia-driver-615-server-open
-  nvidia-fabricmanager
-  libnvsdm
-  libnvidia-nscq
+  nvidia-fabricmanager-615
+  libnvidia-nscq-615
 )
-# sudo apt-get install --dry-run "${packages[@]}"  # パッケージの依存関係を確認するためのシミュレーション
-sudo apt-offline set ./ulist/nvidia-615-server-open.ulist --install-packages "${packages[@]}"
+
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/get_ulist_common.sh"
