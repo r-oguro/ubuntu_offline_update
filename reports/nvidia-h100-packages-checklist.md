@@ -357,7 +357,7 @@ nvidia-smi
 - 両マシンの Ubuntu リリース・アーキテクチャを統一
 - 対象マシンのリポジトリインデックスを最新化
 
-**重要:** apt-offline でのエラー防止のため、以下の**5つのパッケージのみ**を指定して .ulist を生成してください。nvidia-persistenced と nvidia-utils はインストール後に別途追加してください。
+**重要:** apt-offline でのエラー防止のため、以下の**5つのパッケージのみ**を指定して .sig を生成してください。nvidia-persistenced と nvidia-utils はインストール後に別途追加してください。
 
 ```bash
 # [対象マシン] 1. パッケージ取得要求を生成
@@ -371,12 +371,12 @@ packages=(
   libnvidia-nscq
 )
 
-# .ulist ファイル生成（重複排除して実行）
-sudo apt-offline set ./ulist/nvidia-595-server-open.ulist \
+# .sig ファイル生成（重複排除して実行）
+sudo apt-offline set ./sig/nvidia-595-server-open.sig \
   --install-packages "${packages[@]}"
 
-# 2. .ulist ファイルを USB/ネットワーク経由でダウンロードマシンへ転送
-# 例) scp ./ulist/nvidia-595-server-open.ulist user@download-host:/tmp/
+# 2. .sig ファイルを USB/ネットワーク経由でダウンロードマシンへ転送
+# 例) scp ./sig/nvidia-595-server-open.sig user@download-host:/tmp/
 ```
 
 ```bash
@@ -384,7 +384,7 @@ sudo apt-offline set ./ulist/nvidia-595-server-open.ulist \
 
 # 3. パッケージとシグネチャをダウンロード
 sudo apt-offline get --bundle /tmp/nvidia-595-server-open-bundle.zip \
-  /tmp/nvidia-595-server-open.ulist
+  /tmp/nvidia-595-server-open.sig
 
 # 4. バンドル（.zip）を USB/ネットワーク経由で対象マシンへ転送
 # 例) scp /tmp/nvidia-595-server-open-bundle.zip user@target-host:/tmp/
@@ -1038,11 +1038,11 @@ nvidia-smi
 
 ### オフラインインストール用スクリプト
 
-オフラインでの .ulist 生成には以下のスクリプトを使用してください：
+オフラインでの .sig 生成には以下のスクリプトを使用してください：
 
 ```bash
 # [対象マシン] スクリプト実行
-bash ./offline_update_manual/get_ulist_nvidia-driver-615-server-open.sh
+bash ./offline_update_manual/get_sig_nvidia-driver-615-server-open.sh
 
 # 以降の流れは 595-server-open の方法 C と同一
 ```
