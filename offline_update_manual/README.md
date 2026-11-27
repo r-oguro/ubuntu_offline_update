@@ -14,7 +14,65 @@
 | `get_sig_nvidia-driver-615-server-open.sh` | 対象ホスト | NVIDIA Driver 615 server-open のパッケージ取得要求を作成 |
 | `get_sig_nvidia-driver-580-server-open.sh` | 対象ホスト | NVIDIA Driver 580 server-open のパッケージ取得要求を作成 |
 | `get_sig_etckeeper.sh` | 対象ホスト | etckeeper パッケージの取得要求を作成 |
+| `get_sig_docker_nvidia.sh` | 両ホスト | Docker・NVIDIA の公開鍵の取得・配置、ソース追加と、Docker パッケージの取得要求を作成 |
 | `get_sig_common.sh` | 対象ホスト | 上記の get_sig_* スクリプトが使用する共通処理 |
+
+---
+
+## Docker・NVIDIA の公開鍵
+
+オンラインホストと対象ホストにスクリプトを配置し、それぞれ作業ディレクトリから `bash` で実行します。オンラインホストに `curl` と `gpg`、対象ホストに `gpg` と `sudo` が必要です。
+
+```bash
+# オンラインホスト
+bash ./get_sig_docker_nvidia.sh get-keys
+```
+
+`./repo-keys/docker.asc` と `./repo-keys/nvidia.asc` を取得し、フィンガープリントを表示して、NVIDIA 鍵を `./repo-keys/nvidia-container-toolkit.gpg` に変換します。各フィンガープリントの正しさは、鍵の取得とは独立した信頼できる経路で確認してください。表示値をそのまま信頼するだけでは真正性を確認できません。
+
+`repo-keys/` を承認済みの方法で対象ホストの作業ディレクトリへ転送し、対象ホスト上で実行します。
+
+```bash
+bash ./get_sig_docker_nvidia.sh install-keys
+bash ./get_sig_docker_nvidia.sh add-sources
+```
+
+`install-keys` はフィンガープリントを表示し、利用者の確認後に `/etc/apt/keyrings/docker.asc` と `/etc/apt/keyrings/nvidia-container-toolkit.gpg` に配置します。フィンガープリントの自動照合は行いません。
+
+`add-sources` は対象ホストの Ubuntu コード名とアーキテクチャを使用し、`/etc/apt/sources.list.d/docker.sources` と `/etc/apt/sources.list.d/nvidia-container-toolkit.list` を作成します。事前に OS と、別名の既存ソースとの重複がないことを確認してください。各ソースの `Signed-By` は上記の鍵を指定します。
+
+各操作は、既存ファイルがある場合、書き込みを開始する前にファイルごとに上書きの確認を求めます。`y` または `Y` のみ承認し、Enter・拒否・入力終了では中止します。シンボリックリンクや通常ファイル以外は拒否します。作業中は他の利用者が入力・配置先を変更しないようにしてください。途中で失敗した場合、ダウンロード途中のファイルや一部の配置・設定が残ることがあります。無条件に再実行せず確認してください。
+
+鍵とソースの操作では索引を自動更新しません。パッケージ取得要求の作成前に、次の索引更新を行います。
+
+```bash
+# オンラインホスト: 対象のUbuntuコード名とAPTアーキテクチャを指定
+bash ./get_sig_docker_nvidia.sh get-update noble amd64
+
+# ./bundle/repositories-update/ 全体を対象ホストの同じ相対パスへ転送
+# 同梱のSHA256SUMSを使用して取り込み
+bash ./get_sig_docker_nvidia.sh copy-update
+
+# 対象ホスト: 取り込み結果と候補を確認してからパッケージ要求を作成
+apt-cache policy docker-ce containerd.io nvidia-container-toolkit
+bash ./get_sig_docker_nvidia.sh set
+```
+
+`get-update [<Ubuntuコード名> <APTアーキテクチャ>]` はオンラインホストで独立した APT 設定と空の索引・パッケージ状態を使用し、指定した環境用の取得要求を生成してダウンロードします。両引数を省略すると `noble amd64` を使用します。変更する場合は2つとも指定してください。既存の APT ソース・索引・追加設定は使用せず、システム全体の設定も変更しません。対象ホストからの sig 搬出は不要です。オンライン側に `apt-get` と `apt-offline` が必要です。対象側の鍵配置・ソース設定は別途必要で、`copy-update` は自動でそれらを追加しません。
+
+従来の取得処理は `get-update-from-sig` として残しています。対象で `set-update` を実行し、生成した `sig/repositories-update.sig` をオンライン側へ転送した後、`bash ./get_sig_docker_nvidia.sh get-update-from-sig` で取得できます。
+
+`set-update` は `add-sources` で作成した `docker.sources` と `nvidia-container-toolkit.list` だけを一時的な APT 設定で参照し、Docker・NVIDIA Container Toolkit の索引取得要求を作成します。システム全体のソース設定は変更せず、一時設定は終了時に削除します。どちらかのソースファイルを読み取れない場合は停止します。CUDA・GPU ドライバ用や Ubuntu のリポジトリは対象外です。Ubuntu 提供の依存パッケージの解決には、既存の Ubuntu 索引が別途必要です。
+
+両方式とも `bundle/repositories-update/update-bundle.zip` と転送照合用の `SHA256SUMS` を作成します。取得終了コードや ZIP のハッシュだけでは、署名・索引の完全性・取得漏れを保証しません。取り込み前に取得内容を検証してください。Ubuntu の索引更新は含まれません。
+
+`copy-update` は引数不要です。同梱の `SHA256SUMS` と ZIP の一致を検査します。一覧が欠落・不正な場合や ZIP と一致しない場合は停止します。独立した経路でのハッシュ確認ではないため、ZIP と一覧が同時に改変された場合はハッシュ照合では検出できません。
+
+`scripts/` のファイルは使用せず、確認後に `apt-offline install` を直接実行します。`install-keys` で配置した2つの公開鍵だけを一時的な APT 設定の信頼鍵として指定し、署名検証を有効にしたまま取り込みます。システム全体の信頼鍵設定は変更しません。この鍵指定は apt-offline 1.8.5 の実装を前提とし、リポジトリごとの `Signed-By` と同じ分離は行いません。両方の鍵が今回の bundle 全体に対して信頼されるため、検証済みの Docker・NVIDIA Container Toolkit 用索引だけを渡してください。
+
+処理が失敗した場合やログにエラーが報告された場合は停止しますが、索引の部分変更が残る場合があります。成功しても全索引の完全性や利用可能性を保証しないため、画面出力と `apt-cache policy` の候補を確認してください。システム索引を変更する実機テストは未実施です。
+
+パッケージ指定は Docker Engine 一式（`docker-ce`、`docker-ce-cli`、`containerd.io`、`docker-buildx-plugin`、`docker-compose-plugin`）と NVIDIA Container Toolkit 一式（`nvidia-container-toolkit`、`nvidia-container-toolkit-base`、`libnvidia-container-tools`、`libnvidia-container1`）です。共通処理の `set`・`install` はこの指定を使用します。GPU ドライバは導入済みを前提とし、Toolkit の Docker ランタイム設定は別途必要です。
 
 ---
 

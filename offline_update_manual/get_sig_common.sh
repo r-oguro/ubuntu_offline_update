@@ -67,7 +67,7 @@ esac
 
 echo ""
 echo "使用方法: $0 {set|get|copy|install}"
-echo "  set     : sigファイルを作成                   (対象ホストで実行)"
+echo "  set     : sigファイルを作成                  (対象ホストで実行)"
 echo "  get     : bundleファイルを取得               (オンラインホストで実行)"
 echo "  copy    : bundleファイルをキャッシュにコピー (対象ホストで実行)"
 echo "  install : パッケージをインストール           (対象ホストで実行)"
