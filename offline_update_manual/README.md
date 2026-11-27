@@ -10,11 +10,11 @@
 |-----------|--------|------|
 | `download_deb_apt-offline.sh` | オンラインホスト | apt-offline 本体とその依存パッケージを取得し、`apt-offline-pkg.tar.gz` を作成 |
 | `install_deb_apt-offline.sh` | 対象ホスト | `apt-offline-pkg.tar.gz` を展開してインストール |
-| `get_ulist_nvidia-driver-595-server-open.sh` | 対象ホスト | NVIDIA Driver 595 server-open のパッケージ取得要求を作成 |
-| `get_ulist_nvidia-driver-615-server-open.sh` | 対象ホスト | NVIDIA Driver 615 server-open のパッケージ取得要求を作成 |
-| `get_ulist_nvidia-driver-580-server-open.sh` | 対象ホスト | NVIDIA Driver 580 server-open のパッケージ取得要求を作成 |
-| `get_ulist_etckeeper.sh` | 対象ホスト | etckeeper パッケージの取得要求を作成 |
-| `get_ulist_common.sh` | 対象ホスト | 上記の get_ulist_* スクリプトが使用する共通処理 |
+| `get_sig_nvidia-driver-595-server-open.sh` | 対象ホスト | NVIDIA Driver 595 server-open のパッケージ取得要求を作成 |
+| `get_sig_nvidia-driver-615-server-open.sh` | 対象ホスト | NVIDIA Driver 615 server-open のパッケージ取得要求を作成 |
+| `get_sig_nvidia-driver-580-server-open.sh` | 対象ホスト | NVIDIA Driver 580 server-open のパッケージ取得要求を作成 |
+| `get_sig_etckeeper.sh` | 対象ホスト | etckeeper パッケージの取得要求を作成 |
+| `get_sig_common.sh` | 対象ホスト | 上記の get_sig_* スクリプトが使用する共通処理 |
 
 ---
 
@@ -25,12 +25,12 @@
    ├─ apt-offline をダウンロード
    │   ↓ apt-offline-pkg.tar.gz
    │   ════════════════════════════════→ インストール
-   │                                      ├─ ulistを作成
+   │                                      ├─ sigを作成
    │                                      └─ ostream転送
-   │                              ulist file
+   │                              sig file
    │   ←════════════════════════════════
    ├─ bundleを作成
-   │   ↓ nvidia-*.ulist-bundle.zip
+   │   ↓ nvidia-*.sig-bundle.zip
    │   ════════════════════════════════→ APTキャッシュに追加
    │                                      ├─ シミュレーション
    │                                      └─ インストール
@@ -114,8 +114,8 @@ chmod +x install_deb_apt-offline.sh
 
 ```bash
 cd /path/to/ubuntu_offline_update_test/offline_update_manual
-chmod +x ./get_ulist_nvidia-driver-595-server-open.sh
-./get_ulist_nvidia-driver-595-server-open.sh set
+chmod +x ./get_sig_nvidia-driver-595-server-open.sh
+./get_sig_nvidia-driver-595-server-open.sh set
 ```
 
 **実行内容:**
@@ -124,16 +124,16 @@ chmod +x ./get_ulist_nvidia-driver-595-server-open.sh
 - `nvidia-fabricmanager-595`
 - `libnvidia-nscq-595`
 
-**出力:** `./ulist/nvidia-595-server-open.ulist`
+**出力:** `./sig/nvidia-595-server-open.sig`
 
 **他のドライバを選択する場合:**
 
 ```bash
 # NVIDIA Driver 615 server-open
-./get_ulist_nvidia-driver-615-server-open.sh set
+./get_sig_nvidia-driver-615-server-open.sh set
 
 # NVIDIA Driver 580 server-open
-./get_ulist_nvidia-driver-580-server-open.sh set
+./get_sig_nvidia-driver-580-server-open.sh set
 ```
 
 ---
@@ -143,7 +143,7 @@ chmod +x ./get_ulist_nvidia-driver-595-server-open.sh
 **対象ホストから転送:**
 
 ```bash
-scp ./ulist/nvidia-595-server-open.ulist user@download-host:/tmp/
+scp ./sig/nvidia-595-server-open.sig user@download-host:/tmp/
 ```
 
 ---
@@ -156,7 +156,7 @@ apt-offline がインストールされ、対象ホストと同じリポジト�
 
 ```bash
 sudo apt-offline get --bundle /tmp/nvidia-595-server-open-bundle.zip \
-  /tmp/nvidia-595-server-open.ulist
+  /tmp/nvidia-595-server-open.sig
 ```
 
 **出力:** `/tmp/nvidia-595-server-open-bundle.zip`
@@ -190,7 +190,7 @@ sudo apt-offline install /tmp/nvidia-595-server-open-bundle.zip
 **対象ホスト上で:**
 
 ```bash
-./get_ulist_nvidia-driver-595-server-open.sh install
+./get_sig_nvidia-driver-595-server-open.sh install
 ```
 
 このコマンドは以下を実行します：
@@ -219,7 +219,7 @@ sudo apt-get install -y -s -V \
 計画を確認・承認した場合のみ実行：
 
 ```bash
-./get_ulist_nvidia-driver-595-server-open.sh install
+./get_sig_nvidia-driver-595-server-open.sh install
 ```
 
 通常実行モード（前のシミュレーション成功後）：
@@ -263,35 +263,35 @@ systemctl status nvidia-fabricmanager.service
 
 ## 🔧 スクリプトの詳細
 
-### **get_ulist_* スクリプトの共通インターフェース**
+### **get_sig_* スクリプトの共通インターフェース**
 
-すべての `get_ulist_*` スクリプトは以下のコマンドをサポートします：
+すべての `get_sig_*` スクリプトは以下のコマンドをサポートします：
 
 ```bash
-./get_ulist_nvidia-driver-595-server-open.sh {set|get|copy|install}
+./get_sig_nvidia-driver-595-server-open.sh {set|get|copy|install}
 ```
 
 | 引数 | 実行場所 | 処理内容 |
 |------|--------|---------|
-| `set` | 対象ホスト | ulist ファイルを作成 |
-| `get` | オンラインホスト | ulist からバンドルを作成（`bundle/` ディレクトリに出力） |
+| `set` | 対象ホスト | sig ファイルを作成 |
+| `get` | オンラインホスト | sig からバンドルを作成（`bundle/` ディレクトリに出力） |
 | `copy` | 対象ホスト | バンドルを APT キャッシュに追加 |
 | `install` | 対象ホスト | `-s` でシミュレーション後、成功時に実インストール |
 
 **使用例:**
 
 ```bash
-# Step 2 相当：対象ホストで ulist 作成
-./get_ulist_nvidia-driver-595-server-open.sh set
+# Step 2 相当：対象ホストで sig 作成
+./get_sig_nvidia-driver-595-server-open.sh set
 
 # Step 4 相当：オンラインホストでバンドル作成
-./get_ulist_nvidia-driver-595-server-open.sh get
+./get_sig_nvidia-driver-595-server-open.sh get
 
 # Step 6 相当：対象ホストでキャッシュ追加
-./get_ulist_nvidia-driver-595-server-open.sh copy
+./get_sig_nvidia-driver-595-server-open.sh copy
 
 # Step 7-8 相当：対象ホストでインストール
-./get_ulist_nvidia-driver-595-server-open.sh install
+./get_sig_nvidia-driver-595-server-open.sh install
 ```
 
 ---
@@ -303,7 +303,7 @@ systemctl status nvidia-fabricmanager.service
 ```
 確認項目:
 - apt-offline がインストール済みか
-- ulist/ ディレクトリが存在するか
+- sig/ ディレクトリが存在するか
 - 対象ホストの APT 索引が最新か（apt-get update を実行）
 - パッケージ名が正しいか（apt-cache search で確認）
 ```
@@ -314,7 +314,7 @@ systemctl status nvidia-fabricmanager.service
 確認項目:
 - オンラインホストが対象ホストのリポジトリに接続できるか
 - 対象パッケージがリポジトリに存在するか
-- ulist ファイルの内容が正しいか（apt-offline set を再実行）
+- sig ファイルの内容が正しいか（apt-offline set を再実行）
 ```
 
 ### `apt-get install` が依存パッケージ不足で失敗する場合
@@ -323,7 +323,7 @@ systemctl status nvidia-fabricmanager.service
 対応:
 1. 不足したパッケージ名をメモ
 2. 対象ホストの apt-get update を再実行
-3. get_ulist_* set コマンドを再実行してバンドルを再作成
+3. get_sig_* set コマンドを再実行してバンドルを再作成
 4. copy と install を再実行
 
 注意: 不足パッケージを手動で個別インストールしないこと
@@ -346,7 +346,7 @@ systemctl status nvidia-fabricmanager.service
 ## 📌 注意事項
 
 1. **バージョン混在について**
-   - ulist に複数の NVIDIA ドライババージョンが混在する場合がある
+   - sig に複数の NVIDIA ドライババージョンが混在する場合がある
    - これは Ubuntu の自動アップグレード機構（トランジショナルパッケージ）の正常な動作
    - エラーや競合は発生しない
    - インストール後に `sudo apt autoremove` で不要な旧バージョンを削除可能
