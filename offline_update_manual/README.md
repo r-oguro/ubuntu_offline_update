@@ -1,4 +1,4 @@
-# オフラインホストへの apt-offline / NVIDIA ドライバ導入手順
+# オフラインホストへの apt-offline / Docker / NVIDIA 導入手順
 
 このディレクトリのスクリプトとツールを使用して、インターネットに接続できる作業用ホスト（以下「オンラインホスト」）でパッケージを取得し、オフラインの対象ホストへ転送してインストールします。
 
@@ -10,49 +10,45 @@
 |-----------|--------|------|
 | `download_deb_apt-offline.sh` | オンラインホスト | apt-offline 本体とその依存パッケージを取得し、`apt-offline-pkg.tar.gz` を作成 |
 | `install_deb_apt-offline.sh` | 対象ホスト | `apt-offline-pkg.tar.gz` を展開してインストール |
-| `get_sig_nvidia-driver-595-server-open.sh` | 対象ホスト | NVIDIA Driver 595 server-open のパッケージ取得要求を作成 |
-| `get_sig_nvidia-driver-615-server-open.sh` | 対象ホスト | NVIDIA Driver 615 server-open のパッケージ取得要求を作成 |
-| `get_sig_nvidia-driver-580-server-open.sh` | 対象ホスト | NVIDIA Driver 580 server-open のパッケージ取得要求を作成 |
-| `get_sig_etckeeper.sh` | 対象ホスト | etckeeper パッケージの取得要求を作成 |
-| `get_sig_docker_nvidia.sh` | 両ホスト | Docker・NVIDIA の公開鍵の取得・配置、ソース追加と、Docker パッケージの取得要求を作成 |
-| `get_sig_common.sh` | 対象ホスト | 上記の get_sig_* スクリプトが使用する共通処理 |
+| `get_sig_nvidia-driver-595-server-open.sh` | 両ホスト | NVIDIA Driver 595 server-open の要求作成・取得・取り込み・導入 |
+| `get_sig_nvidia-driver-615-server-open.sh` | 両ホスト | NVIDIA Driver 615 server-open の要求作成・取得・取り込み・導入 |
+| `get_sig_nvidia-driver-580-server-open.sh` | 両ホスト | NVIDIA Driver 580 server-open の要求作成・取得・取り込み・導入 |
+| `get_sig_etckeeper.sh` | 両ホスト | etckeeper の要求作成・取得・取り込み・導入 |
+| `get_sig_docker_nvidia.sh` | 両ホスト | Docker・NVIDIA の鍵・ソース・索引の準備と、Docker Engine・Container Toolkit の要求作成・取得・取り込み・導入 |
+| `get_sig_common.sh` | 両ホスト | 上記の get_sig_* スクリプトから読み込む共通処理（単独実行用ではありません） |
 
 ---
 
-## Docker・NVIDIA の公開鍵
+## Docker Engine・NVIDIA Container Toolkit の導入
 
-オンラインホストと対象ホストにスクリプトを配置し、それぞれ作業ディレクトリから `bash` で実行します。オンラインホストに `curl` と `gpg`、対象ホストに `gpg` と `sudo` が必要です。
+オンラインホストと対象ホストに `get_sig_docker_nvidia.sh` と `get_sig_common.sh` を同じディレクトリに配置し、そのディレクトリをカレントディレクトリとして `bash` で実行します。すべての `sig/`・`bundle/`・`repo-keys/` はカレントディレクトリからの相対パスです。オンラインホストに `curl`・`gpg`・`apt-get`・`apt-offline`、対象ホストに `gpg`・`sudo`・`apt-offline` が必要です。
 
 ```bash
 # オンラインホスト
 bash ./get_sig_docker_nvidia.sh get-keys
+# 対象がUbuntu 24.04系・amd64の場合（引数省略時も同じ）
+bash ./get_sig_docker_nvidia.sh get-update noble amd64
 ```
 
 `./repo-keys/docker.asc` と `./repo-keys/nvidia.asc` を取得し、フィンガープリントを表示して、NVIDIA 鍵を `./repo-keys/nvidia-container-toolkit.gpg` に変換します。各フィンガープリントの正しさは、鍵の取得とは独立した信頼できる経路で確認してください。表示値をそのまま信頼するだけでは真正性を確認できません。
 
-`repo-keys/` を承認済みの方法で対象ホストの作業ディレクトリへ転送し、対象ホスト上で実行します。
+`repo-keys/` と `bundle/repositories-update/` を承認済みの方法で対象ホストの作業ディレクトリへ転送します。対象のコード名は `/etc/os-release` の `UBUNTU_CODENAME` または `VERSION_CODENAME`、APT アーキテクチャは `dpkg --print-architecture` で事前に確認してください。`24.04.3` 等のポイントリリース番号の指定は不要です。対象ホスト上で実行します。
 
 ```bash
 bash ./get_sig_docker_nvidia.sh install-keys
 bash ./get_sig_docker_nvidia.sh add-sources
+bash ./get_sig_docker_nvidia.sh copy-update
 ```
 
 `install-keys` はフィンガープリントを表示し、利用者の確認後に `/etc/apt/keyrings/docker.asc` と `/etc/apt/keyrings/nvidia-container-toolkit.gpg` に配置します。フィンガープリントの自動照合は行いません。
 
 `add-sources` は対象ホストの Ubuntu コード名とアーキテクチャを使用し、`/etc/apt/sources.list.d/docker.sources` と `/etc/apt/sources.list.d/nvidia-container-toolkit.list` を作成します。事前に OS と、別名の既存ソースとの重複がないことを確認してください。各ソースの `Signed-By` は上記の鍵を指定します。
 
-各操作は、既存ファイルがある場合、書き込みを開始する前にファイルごとに上書きの確認を求めます。`y` または `Y` のみ承認し、Enter・拒否・入力終了では中止します。シンボリックリンクや通常ファイル以外は拒否します。作業中は他の利用者が入力・配置先を変更しないようにしてください。途中で失敗した場合、ダウンロード途中のファイルや一部の配置・設定が残ることがあります。無条件に再実行せず確認してください。
+鍵・ソース・索引取得の各操作は、出力先に既存ファイルがある場合、書き込みを開始する前にファイルごとに上書きの確認を求めます。内容の同一性は比較しません。`y` または `Y` のみ承認し、Enter・拒否・入力終了では中止します。シンボリックリンクや通常ファイル以外は拒否します。`copy-update` は別途、索引取り込みの承認を求めます。作業中は他の利用者が入力・配置先を変更しないようにしてください。途中で失敗した場合、ダウンロード途中のファイルや一部の配置・設定が残ることがあります。無条件に再実行せず確認してください。
 
-鍵とソースの操作では索引を自動更新しません。パッケージ取得要求の作成前に、次の索引更新を行います。
+鍵とソースの操作では索引を自動更新しません。上記の `copy-update` 後に候補を確認してから、パッケージ取得要求を作成します。
 
 ```bash
-# オンラインホスト: 対象のUbuntuコード名とAPTアーキテクチャを指定
-bash ./get_sig_docker_nvidia.sh get-update noble amd64
-
-# ./bundle/repositories-update/ 全体を対象ホストの同じ相対パスへ転送
-# 同梱のSHA256SUMSを使用して取り込み
-bash ./get_sig_docker_nvidia.sh copy-update
-
 # 対象ホスト: 取り込み結果と候補を確認してからパッケージ要求を作成
 apt-cache policy docker-ce containerd.io nvidia-container-toolkit
 bash ./get_sig_docker_nvidia.sh set
@@ -70,9 +66,43 @@ bash ./get_sig_docker_nvidia.sh set
 
 `scripts/` のファイルは使用せず、確認後に `apt-offline install` を直接実行します。`install-keys` で配置した2つの公開鍵だけを一時的な APT 設定の信頼鍵として指定し、署名検証を有効にしたまま取り込みます。システム全体の信頼鍵設定は変更しません。この鍵指定は apt-offline 1.8.5 の実装を前提とし、リポジトリごとの `Signed-By` と同じ分離は行いません。両方の鍵が今回の bundle 全体に対して信頼されるため、検証済みの Docker・NVIDIA Container Toolkit 用索引だけを渡してください。
 
-処理が失敗した場合やログにエラーが報告された場合は停止しますが、索引の部分変更が残る場合があります。成功しても全索引の完全性や利用可能性を保証しないため、画面出力と `apt-cache policy` の候補を確認してください。システム索引を変更する実機テストは未実施です。
+処理が失敗した場合やログにエラーが報告された場合は停止しますが、索引の部分変更が残る場合があります。成功しても全索引の完全性や利用可能性を保証しないため、画面出力と `apt-cache policy` の候補を確認してください。索引取り込みの成功は、パッケージ導入や GPU コンテナの動作を保証しません。
 
 パッケージ指定は Docker Engine 一式（`docker-ce`、`docker-ce-cli`、`containerd.io`、`docker-buildx-plugin`、`docker-compose-plugin`）と NVIDIA Container Toolkit 一式（`nvidia-container-toolkit`、`nvidia-container-toolkit-base`、`libnvidia-container-tools`、`libnvidia-container1`）です。共通処理の `set`・`install` はこの指定を使用します。GPU ドライバは導入済みを前提とし、Toolkit の Docker ランタイム設定は別途必要です。
+
+`set` で作成した `sig/docker_nvidia.sig` をオンラインホストの同じ相対パスに転送して取得し、`bundle/docker_nvidia-bundle.zip` を対象ホストへ戻します。
+
+```bash
+# オンラインホスト
+bash ./get_sig_docker_nvidia.sh get
+
+# 対象ホスト: 取得内容・転送の検証後にキャッシュへ取り込み
+bash ./get_sig_docker_nvidia.sh copy
+```
+
+`copy` はパッケージをインストールしません。必要な依存 deb が揃っていること、Ubuntu の索引が利用可能なこと、既存の `docker.io`・`containerd`・`runc` 等との競合や削除・更新内容を確認してください。`install` はシミュレーション成功後に確認待ちなく `-y` で実導入するため、計画だけを確認する場合は使わないでください。手動で確認してダウンロードを禁止して導入する場合は次のように実行します。
+
+```bash
+packages=(
+  docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+  nvidia-container-toolkit nvidia-container-toolkit-base
+  libnvidia-container-tools libnvidia-container1
+)
+sudo apt-get -s -V install "${packages[@]}"
+# 上記の計画を確認・承認した場合のみ
+sudo apt-get --no-download -V install "${packages[@]}"
+```
+
+rootful Docker で GPU を利用する場合は、既存の `/etc/docker/daemon.json` をバックアップし、サービス再起動の影響を確認・承認してから設定します。
+
+```bash
+sudo nvidia-ctk runtime configure --runtime=docker
+sudo systemctl restart docker
+sudo docker info
+nvidia-smi
+```
+
+コンテナイメージのオフライン搬入は別作業です。上記だけでは GPU コンテナの実動作を確認したことにはなりません。
 
 ---
 
@@ -84,7 +114,7 @@ bash ./get_sig_docker_nvidia.sh set
    │   ↓ apt-offline-pkg.tar.gz
    │   ════════════════════════════════→ インストール
    │                                      ├─ sigを作成
-   │                                      └─ ostream転送
+   │                                      └─ sigを転送
    │                              sig file
    │   ←════════════════════════════════
    ├─ bundleを作成
@@ -101,16 +131,16 @@ bash ./get_sig_docker_nvidia.sh set
 1. **対象ホストの準備**
    - Ubuntu が実行されていること
    - `sudo` コマンドが使用可能であること
-   - 一時的にインターネットに接続できることが望ましい（apt-offline のインストール用）
+   - 対象ホストのインターネット接続は不要。必要な鍵・索引・deb をオンラインホストから搬入すること
 
-2. **作業用ホストと対象ホストの一致**
-   - Ubuntu リリース（Noble, Jammy など）が同じであること
-   - CPU アーキテクチャが同じであること（amd64, arm64 など）
-   - NVIDIA ドライバを提供するリポジトリが設定されていること
+2. **作業用ホストと対象ホストの役割**
+   - `download_deb_apt-offline.sh` は対象と同じ Ubuntu リリース・CPU アーキテクチャの環境で実行すること
+   - sig に基づく `apt-offline get` は、要求された URL への接続が必要。オンライン側の OS・CPU が対象と同じであることは必須ではない
+   - Docker の `get-update` は対象のコード名・APT アーキテクチャを指定すること。ドライバ用のリポジトリ・索引・鍵は対象側で別途準備すること
 
 3. **APT リポジトリの設定**
    - 対象ホストの APT リポジトリ設定が、必要なドライババージョンを提供していること
-   - 必要に応じて `sudo apt-get update` で索引を更新すること
+   - オフライン対象では索引を取得・検証して取り込むこと。`apt-get update` を直接実行してもインターネット上の索引は取得できない
 
 4. **承認と確認**
    - パッケージ名、ドライババージョン、インストール/削除対象を事前に確認すること
@@ -159,7 +189,7 @@ chmod +x install_deb_apt-offline.sh
 
 このスクリプトは以下を実行します：
 - `apt-get -s` でインストール計画を確認
-- 成功した場合のみ実際にインストール
+- 成功した場合のみ `--no-download`・`--no-upgrade`・`--no-remove` 付きで実際にインストール（`-y` により追加確認はありません）
 - 展開した一時ファイルを削除
 
 ---
@@ -176,7 +206,7 @@ chmod +x ./get_sig_nvidia-driver-595-server-open.sh
 ./get_sig_nvidia-driver-595-server-open.sh set
 ```
 
-**実行内容:**
+**要求するパッケージ（この時点ではインストールしません）:**
 - 実行カーネルのヘッダー
 - `nvidia-driver-595-server-open`
 - `nvidia-fabricmanager-595`
@@ -245,17 +275,9 @@ sudo apt-offline install /tmp/nvidia-595-server-open-bundle.zip
 
 ### **Step 7: インストール計画をシミュレーション**
 
-**対象ホスト上で:**
+**対象ホスト上で、手動でシミュレーションのみを実行:**
 
-```bash
-./get_sig_nvidia-driver-595-server-open.sh install
-```
-
-このコマンドは以下を実行します：
-1. `apt-get install -s` でインストール計画をシミュレーション
-2. 成功した場合のみ実際のインストールを提案
-
-**または手動で実行:**
+`get_sig_* ... install` はシミュレーション成功後に実インストールまで進むため、この確認段階では使いません。
 
 ```bash
 sudo apt-get install -y -s -V \
@@ -280,10 +302,10 @@ sudo apt-get install -y -s -V \
 ./get_sig_nvidia-driver-595-server-open.sh install
 ```
 
-通常実行モード（前のシミュレーション成功後）：
+または、ダウンロードを禁止し、APT の対話確認を残して手動で実行：
 
 ```bash
-sudo apt-get install -y -V \
+sudo apt-get install --no-download -V \
   linux-headers-$(uname -r) \
   nvidia-driver-595-server-open \
   nvidia-fabricmanager-595 \
@@ -323,7 +345,7 @@ systemctl status nvidia-fabricmanager.service
 
 ### **get_sig_* スクリプトの共通インターフェース**
 
-すべての `get_sig_*` スクリプトは以下のコマンドをサポートします：
+共通処理を読み込む各パッケージ用 `get_sig_*` スクリプトは以下のコマンドをサポートします。`get_sig_common.sh` 自体は直接実行せず、呼び出し側と同じディレクトリに配置してください。
 
 ```bash
 ./get_sig_nvidia-driver-595-server-open.sh {set|get|copy|install}
@@ -334,7 +356,7 @@ systemctl status nvidia-fabricmanager.service
 | `set` | 対象ホスト | sig ファイルを作成 |
 | `get` | オンラインホスト | sig からバンドルを作成（`bundle/` ディレクトリに出力） |
 | `copy` | 対象ホスト | バンドルを APT キャッシュに追加 |
-| `install` | 対象ホスト | `-s` でシミュレーション後、成功時に実インストール |
+| `install` | 対象ホスト | `-s` でシミュレーション後、成功時に `-y` で確認待ちなく実インストール |
 
 **使用例:**
 
@@ -362,7 +384,7 @@ systemctl status nvidia-fabricmanager.service
 確認項目:
 - apt-offline がインストール済みか
 - sig/ ディレクトリが存在するか
-- 対象ホストの APT 索引が最新か（apt-get update を実行）
+- 対象ホストに必要な署名検証済み APT 索引が取り込まれているか
 - パッケージ名が正しいか（apt-cache search で確認）
 ```
 
@@ -380,7 +402,7 @@ systemctl status nvidia-fabricmanager.service
 ```
 対応:
 1. 不足したパッケージ名をメモ
-2. 対象ホストの apt-get update を再実行
+2. 対象ホストの索引をオフラインで更新し、候補と依存関係を再確認
 3. get_sig_* set コマンドを再実行してバンドルを再作成
 4. copy と install を再実行
 
@@ -405,19 +427,146 @@ systemctl status nvidia-fabricmanager.service
 
 1. **バージョン混在について**
    - sig に複数の NVIDIA ドライババージョンが混在する場合がある
-   - これは Ubuntu の自動アップグレード機構（トランジショナルパッケージ）の正常な動作
-   - エラーや競合は発生しない
-   - インストール後に `sudo apt autoremove` で不要な旧バージョンを削除可能
+   - 移行用パッケージや依存関係により、指定した名前と異なる系列が選ばれる場合がある
+   - 混在が安全とは限らない。候補の提供元・正確なバージョンとシミュレーションの追加・更新・削除を確認し、承認できなければ中止する
+   - `autoremove` は必要なパッケージを削除する可能性があるため、削除計画を確認せず実行しない
 
 2. **APT キャッシュの管理**
    - bundle をインストール後、ローカルキャッシュに `.deb` が保存される
    - ディスク容量を確認してから実行すること
 
 3. **セキュリティ**
-   - すべての操作に `sudo` が必要
+   - システムへの鍵・ソース・索引・deb の配置やパッケージ導入には `sudo` が必要。公開鍵取得や索引ダウンロード等は一般ユーザーで実行できる
    - 本番環境での実行前に開発環境でテストすること
 
 4. **バックアップ**
    - ドライバ更新前にシステムのバックアップを取ること
    - `/etc/` の重要な設定ファイルを保存すること
 
+---
+
+## Docker・NVIDIA Docker のオフラインインストール手順
+
+ここでは Docker Engine と NVIDIA Container Toolkit（Docker から GPU を利用するための仕組み）を導入します。GPU ドライバや CUDA Toolkit のホストへの導入、コンテナイメージの搬入は含みません。以下は通常の rootful Docker 向けです。
+
+### 1. 前提条件を確認する
+
+- 両ホストに `get_sig_docker_nvidia.sh` と `get_sig_common.sh` を同じディレクトリに置き、以降はそのディレクトリから実行します。
+- 両ホストに `apt-offline` を用意します。オンライン側には `curl`・`gpg`・`apt-get`、対象側には `gpg`・`sudo` も必要です。
+- 対象ホストでは GPU ドライバが導入済みで、`nvidia-smi` が正常に動くことを確認します。
+- Ubuntu 提供の依存パッケージを解決するため、対象の Ubuntu リポジトリ索引も別途準備します。以下の `get-update` が取得するのは Docker・NVIDIA Container Toolkit の索引のみです。
+- 既存 Docker・containerd・コンテナへの影響を確認し、設定と必要なデータをバックアップします。要求作成から導入までは、他の APT/dpkg 操作や索引・ソース・パッケージ状態の変更を避けてください。
+
+対象ホストで OS とアーキテクチャを確認します。
+
+```bash
+. /etc/os-release
+printf 'Ubuntuコード名: %s\n' "${UBUNTU_CODENAME:-$VERSION_CODENAME}"
+dpkg --print-architecture
+nvidia-smi
+```
+
+以降は `noble`・`amd64` の例です。異なる場合は対象の値に置き換えてください。
+
+### 2. オンラインホストで公開鍵と索引を取得する
+
+```bash
+bash ./get_sig_docker_nvidia.sh get-keys
+bash ./get_sig_docker_nvidia.sh get-update noble amd64
+```
+
+両引数を省略して `get-update` と実行しても `noble amd64` になります。新方式では対象ホストの `set-update` と sig の事前搬出は不要です。
+
+表示された Docker・NVIDIA の公開鍵のフィンガープリントを、独立した信頼できる経路で確認します。取得ログも確認し、索引の取得漏れや不整合がないことを確認してください。取得終了コード0や同梱ハッシュだけで索引の真正性・完全性が保証されるわけではありません。
+
+### 3. 鍵と索引を対象ホストへ搬入する
+
+USB 等の承認済み経路で、次のディレクトリ全体を対象ホストの作業ディレクトリへ転送します。相対配置を維持してください。
+
+```text
+repo-keys/
+  docker.asc
+  nvidia.asc
+  nvidia-container-toolkit.gpg
+bundle/repositories-update/
+  update-bundle.zip
+  SHA256SUMS
+```
+
+### 4. 対象ホストに鍵・ソース・索引を設定する
+
+既存の別名ソースとの重複や提供元・鍵の指定を確認してから実行します。
+
+```bash
+bash ./get_sig_docker_nvidia.sh install-keys
+bash ./get_sig_docker_nvidia.sh add-sources
+bash ./get_sig_docker_nvidia.sh copy-update
+```
+
+フィンガープリント確認・上書き・索引取り込みの質問は内容を確認して承認してください。`copy-update` は SHA-256 の引数を必要とせず、同梱の `SHA256SUMS` を使用します。ZIP と一覧が同時に改変された場合はハッシュ照合では検出できません。
+
+両社の署名検証と索引取り込みの結果を確認します。エラーがあれば止め、無条件に再実行しないでください。この時点では Docker 本体はまだインストールされていません。
+
+### 5. 対象ホストで候補・導入計画を確認し、パッケージ要求を作成する
+
+```bash
+packages=(
+  docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+  nvidia-container-toolkit nvidia-container-toolkit-base
+  libnvidia-container-tools libnvidia-container1
+)
+apt-cache policy "${packages[@]}"
+sudo apt-get -s -V install "${packages[@]}"
+```
+
+全パッケージに候補があり、Docker・NVIDIA の意図した提供元が選ばれていることを確認します。GPU ドライバ等の意図しない変更や、既存の `docker.io`・`containerd`・`runc` 等の削除・競合があれば中止して移行方針を確認してください。計画を承認した場合に要求を作成します。
+
+```bash
+bash ./get_sig_docker_nvidia.sh set
+```
+
+`sig/docker_nvidia.sig` をオンラインホストの同じ相対パスに転送します。この要求は対象の現在の導入済み状態に基づくもので、別ホスト用・復旧用の全 deb セットではありません。
+
+### 6. オンラインホストで deb のバンドルを取得する
+
+```bash
+bash ./get_sig_docker_nvidia.sh get
+```
+
+取得内容を要求および署名検証済み索引と照合し、必要な deb の取得漏れやサイズ・SHA-256 の不一致がないことを確認します。共通処理の `get` 自体はこれらの追加検査を自動では行いません。
+
+確認した `bundle/docker_nvidia-bundle.zip` を、対象ホストの同じ相対パスに転送します。転送前後の SHA-256 も信頼できる方法で照合してください。
+
+### 7. 対象ホストでキャッシュに取り込み、オフライン導入する
+
+```bash
+bash ./get_sig_docker_nvidia.sh copy
+```
+
+これは deb をキャッシュへ配置するだけです。続いて Step 5 と同じ `packages` 配列を使用し、計画を再確認します。シェルを開き直した場合は同じ配列を再定義してください。
+
+```bash
+sudo apt-get -s -V install "${packages[@]}"
+# 計画が変わっていないことを確認・承認した場合のみ
+sudo apt-get --no-download -V install "${packages[@]}"
+```
+
+`--no-download` により不足 deb をネットワークから補充しません。不足や依存関係エラーがあれば中止し、索引・計画・取得内容を見直してください。パッケージ導入時に Docker 等のサービスが起動・再起動する場合があります。
+
+スクリプトの `install` でも導入できますが、シミュレーション成功直後に `-y` で実導入し、`--no-download` は付きません。上記はその代わりに手動確認を残す手順です。
+
+### 8. NVIDIA ランタイムを設定し、状態を確認する
+
+既存の `/etc/docker/daemon.json` のバックアップと再起動影響を確認し、承認後に実行します。
+
+```bash
+sudo nvidia-ctk runtime configure --runtime=docker
+sudo systemctl restart docker
+sudo systemctl status docker
+sudo docker info
+sudo docker compose version
+sudo docker buildx version
+nvidia-smi
+```
+
+Docker の情報で NVIDIA ランタイムが登録されていることと、ホスト側の GPU 認識を確認します。これは GPU コンテナでの実動作確認とは異なります。コンテナを検証する場合は、ドライバと互換性のあるイメージを別途オフライン搬入してから実施してください。`docker run hello-world` 等は、イメージ未搬入の状態ではオンライン取得を試みるため、そのまま実行しないでください。
