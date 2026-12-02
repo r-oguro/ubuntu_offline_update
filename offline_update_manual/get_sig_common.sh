@@ -31,14 +31,20 @@ function copy_to_cache() {
 }
 
 function install_packages() {
+  local dry_run=${1-}
   echo "インストールのシミュレーションを行います"
-  sudo apt-get install -y -s -V "${packages[@]}"
-  if [ $? -eq 0 ]; then
-    echo "シミュレーションが成功しました。パッケージをインストールします。"
-    sudo apt-get install -y -V "${packages[@]}"
-  else
-    echo "シミュレーションが失敗しました。インストールを中止します。"
+  if ! sudo apt-get install -y -s -V "${packages[@]}"; then
+    echo "シミュレーションが失敗しました。インストールを中止します。" >&2
+    sudo -K
+    return 1
   fi
+  if [[ $dry_run == true ]]; then
+    echo "--dry-run指定のため、シミュレーションのみで終了します。"
+    sudo -K
+    return 0
+  fi
+  echo "シミュレーションが成功しました。パッケージをインストールします。"
+  sudo apt-get install -y -V "${packages[@]}"
   sudo -K
 }
 
@@ -59,17 +65,39 @@ case "${1-}" in
     exit 0
     ;;
   "install")
-    sudo -K
-    install_packages
-    exit 0
+    case "$#" in
+      1)
+        sudo -K
+        install_packages
+        exit 0
+        ;;
+      2)
+        case "$2" in
+          --dry-run|-n)
+            sudo -K
+            install_packages true
+            exit 0
+            ;;
+          *)
+            echo "installのオプションが不正です: $2" >&2
+            ;;
+        esac
+        ;;
+      *)
+        echo "installの引数が不正です。" >&2
+        ;;
+    esac
+    echo "使用方法: $0 install [--dry-run|-n]" >&2
+    exit 2
     ;;
 esac
 
 echo ""
-echo "使用方法: $0 {set|get|copy|install}"
+echo "使用方法: $0 {set|get|copy|install [--dry-run|-n]}"
 echo "  set     : sigファイルを作成                  (対象ホストで実行)"
 echo "  get     : bundleファイルを取得               (オンラインホストで実行)"
 echo "  copy    : bundleファイルをキャッシュにコピー (対象ホストで実行)"
-echo "  install : パッケージをインストール           (対象ホストで実行)"
+echo "  install : パッケージをシミュレーション・導入 (対象ホストで実行)"
+echo "    --dry-run, -n : シミュレーションだけ実行"
 
 exit 1

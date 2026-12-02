@@ -2,6 +2,8 @@
 
 このディレクトリのスクリプトとツールを使用して、インターネットに接続できる作業用ホスト（以下「オンラインホスト」）でパッケージを取得し、オフラインの対象ホストへ転送してインストールします。
 
+`bundle/`、`repo-keys/`、`sig/` はクローン時に作成され、それぞれディレクトリ保持用の `.gitkeep` だけが含まれます。バンドル、鍵、要求ファイルは別途作成・取得してください。
+
 ---
 
 ## 📋 スクリプト概要
@@ -15,24 +17,52 @@
 | `get_sig_nvidia-driver-580-server-open.sh` | 両ホスト | NVIDIA Driver 580 server-open の要求作成・取得・取り込み・導入 |
 | `get_sig_etckeeper.sh` | 両ホスト | etckeeper の要求作成・取得・取り込み・導入 |
 | `get_sig_docker_nvidia.sh` | 両ホスト | Docker・NVIDIA の鍵・ソース・索引の準備と、Docker Engine・Container Toolkit の要求作成・取得・取り込み・導入 |
+| `manage_repo_keys.sh` | 両ホスト | 選択したリポジトリの公開鍵取得・配置・ソース設定と、鍵を指定した索引取り込み |
 | `get_sig_common.sh` | 両ホスト | 上記の get_sig_* スクリプトから読み込む共通処理（単独実行用ではありません） |
+
+---
+
+## リポジトリ公開鍵の選択
+
+`manage_repo_keys.sh get-keys <コード名> <APTアーキテクチャ> <鍵>...` は、`docker`、`nvidia-container`、`cuda2404` の公開鍵とAPTソース定義をオンラインホストの `repo-keys/` に用意します。NVIDIA Container Toolkit の `.list` は公式URLから取得します。Docker と CUDA の定義は公式手順に記載された内容を、対象のコード名・アーキテクチャに合わせて作成します（両者とも単独で取得できる完成済み定義ファイルの配布URLはありません）。`cuda2404` は NVIDIA Driver と CUDA Toolkit が共有する Ubuntu 24.04（`ubuntu2404/x86_64`）リポジトリで、`noble` / `amd64` 専用です。既存のリポジトリは自動で削除・変更しませんので、重複や APT の優先順位を確認してください。鍵とリポジトリの設定だけでは、パッケージ候補やバージョンを保証しません。
+
+```bash
+# オンラインホスト: 対象のUbuntuコード名・APTアーキテクチャと、必要なリポジトリを指定
+bash ./manage_repo_keys.sh get-keys noble amd64 docker nvidia-container cuda2404
+# repo-keys/ の公開鍵とソース定義を対象ホストへ転送
+
+# 対象ホスト: フィンガープリントを独立した信頼できる経路で確認
+bash ./manage_repo_keys.sh install-keys docker nvidia-container cuda2404
+# repo-keys/ のソース定義を /etc/apt/sources.list.d/ にコピー
+bash ./manage_repo_keys.sh add-sources docker nvidia-container cuda2404
+```
+
+`get-keys` は対象ホスト向けの Docker 設定（`docker.sources`）、NVIDIA Container Toolkit 設定（`nvidia-container-toolkit.list`）、および CUDA 設定（`cuda-ubuntu2404-x86_64.list`）を `repo-keys/` に置きます。NVIDIA Driver と CUDA Toolkit は同じ CUDA 設定を使います。対象ホストの `add-sources` はそれらを編集せず、指定されたファイルを `/etc/apt/sources.list.d/` へコピーします。取得・配置は既存ファイルの上書き確認を行い、既存ソースとの重複確認を求めます。署名済み索引は別途取得し、内容と転送前後の整合性を確認してください。`apt-offline` 1.8.5 で索引を取り込む場合は、必要な鍵だけを指定できます。
+
+```bash
+bash ./manage_repo_keys.sh import-index ./bundle/update.zip ubuntu docker nvidia-container cuda2404
+```
+
+`ubuntu` は対象ホストの `/usr/share/keyrings/ubuntu-archive-keyring.gpg` を使用し、`import-index` でのみ指定できます。選択した鍵は一時的に ZIP 全体へ信頼され、APT のリポジトリごとの `Signed-By` と同じ分離は行いません。信頼する索引だけを指定し、取り込みログと `apt-cache policy` を確認してください。`get_sig_docker_nvidia.sh` の各コマンドも Docker と NVIDIA Container Toolkit を対象とし、`get-keys` には対象のコード名とAPTアーキテクチャを渡します。
+
+公式手順: [Docker Engine](https://docs.docker.com/engine/install/ubuntu/)、[NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)、[NVIDIA Driver](https://docs.nvidia.com/datacenter/tesla/driver-installation-guide/latest/ubuntu.html)。
 
 ---
 
 ## Docker Engine・NVIDIA Container Toolkit の導入
 
-オンラインホストと対象ホストに `get_sig_docker_nvidia.sh` と `get_sig_common.sh` を同じディレクトリに配置し、そのディレクトリをカレントディレクトリとして `bash` で実行します。すべての `sig/`・`bundle/`・`repo-keys/` はカレントディレクトリからの相対パスです。オンラインホストに `curl`・`gpg`・`apt-get`・`apt-offline`、対象ホストに `gpg`・`sudo`・`apt-offline` が必要です。
+オンラインホストと対象ホストに `get_sig_docker_nvidia.sh`、`get_sig_common.sh`、`manage_repo_keys.sh` を同じディレクトリに配置し、そのディレクトリをカレントディレクトリとして `bash` で実行します。すべての `sig/`・`bundle/`・`repo-keys/` はカレントディレクトリからの相対パスです。オンラインホストに `curl`・`gpg`・`apt-get`・`apt-offline`、対象ホストに `gpg`・`sudo`・`apt-offline` が必要です。
 
 ```bash
 # オンラインホスト
-bash ./get_sig_docker_nvidia.sh get-keys
+bash ./get_sig_docker_nvidia.sh get-keys noble amd64
 # 対象がUbuntu 24.04系・amd64の場合（引数省略時も同じ）
 bash ./get_sig_docker_nvidia.sh get-update noble amd64
 ```
 
-`./repo-keys/docker.asc` と `./repo-keys/nvidia.asc` を取得し、フィンガープリントを表示して、NVIDIA 鍵を `./repo-keys/nvidia-container-toolkit.gpg` に変換します。各フィンガープリントの正しさは、鍵の取得とは独立した信頼できる経路で確認してください。表示値をそのまま信頼するだけでは真正性を確認できません。
+`./repo-keys/docker.asc` と `./repo-keys/nvidia.asc` を取得し、フィンガープリントを表示して、NVIDIA 鍵を `./repo-keys/nvidia-container-toolkit.gpg` に変換します。また、対象ホスト用の `docker.sources` と、公式配布の NVIDIA Container Toolkit リスト `nvidia-container-toolkit.list` を `repo-keys/` に用意します。Docker 設定は公式ドキュメントの記載に基づき、指定したコード名・アーキテクチャを反映します。各フィンガープリントの正しさは、鍵の取得とは独立した信頼できる経路で確認してください。表示値をそのまま信頼するだけでは真正性を確認できません。
 
-`repo-keys/` と `bundle/repositories-update/` を承認済みの方法で対象ホストの作業ディレクトリへ転送します。対象のコード名は `/etc/os-release` の `UBUNTU_CODENAME` または `VERSION_CODENAME`、APT アーキテクチャは `dpkg --print-architecture` で事前に確認してください。`24.04.3` 等のポイントリリース番号の指定は不要です。対象ホスト上で実行します。
+`repo-keys/` と `bundle/repositories-update/` を承認済みの方法で対象ホストの作業ディレクトリへ転送します。`get-keys` に渡すコード名とAPTアーキテクチャは、対象ホストで `/etc/os-release` の `UBUNTU_CODENAME` または `VERSION_CODENAME` と `dpkg --print-architecture` を確認して指定してください。`24.04.3` 等のポイントリリース番号の指定は不要です。対象ホスト上で実行します。
 
 ```bash
 bash ./get_sig_docker_nvidia.sh install-keys
@@ -42,7 +72,7 @@ bash ./get_sig_docker_nvidia.sh copy-update
 
 `install-keys` はフィンガープリントを表示し、利用者の確認後に `/etc/apt/keyrings/docker.asc` と `/etc/apt/keyrings/nvidia-container-toolkit.gpg` に配置します。フィンガープリントの自動照合は行いません。
 
-`add-sources` は対象ホストの Ubuntu コード名とアーキテクチャを使用し、`/etc/apt/sources.list.d/docker.sources` と `/etc/apt/sources.list.d/nvidia-container-toolkit.list` を作成します。事前に OS と、別名の既存ソースとの重複がないことを確認してください。各ソースの `Signed-By` は上記の鍵を指定します。
+`add-sources` は、オンラインホストから転送した `repo-keys/docker.sources` と `repo-keys/nvidia-container-toolkit.list` を、それぞれ `/etc/apt/sources.list.d/` へコピーします。Docker 定義のコード名・アーキテクチャが対象ホストと一致しない場合は停止します。事前に OS と、別名の既存ソースとの重複がないことを確認してください。各ソースの `Signed-By` は上記の鍵を指定します。
 
 鍵・ソース・索引取得の各操作は、出力先に既存ファイルがある場合、書き込みを開始する前にファイルごとに上書きの確認を求めます。内容の同一性は比較しません。`y` または `Y` のみ承認し、Enter・拒否・入力終了では中止します。シンボリックリンクや通常ファイル以外は拒否します。`copy-update` は別途、索引取り込みの承認を求めます。作業中は他の利用者が入力・配置先を変更しないようにしてください。途中で失敗した場合、ダウンロード途中のファイルや一部の配置・設定が残ることがあります。無条件に再実行せず確認してください。
 
@@ -58,7 +88,7 @@ bash ./get_sig_docker_nvidia.sh set
 
 従来の取得処理は `get-update-from-sig` として残しています。対象で `set-update` を実行し、生成した `sig/repositories-update.sig` をオンライン側へ転送した後、`bash ./get_sig_docker_nvidia.sh get-update-from-sig` で取得できます。
 
-`set-update` は `add-sources` で作成した `docker.sources` と `nvidia-container-toolkit.list` だけを一時的な APT 設定で参照し、Docker・NVIDIA Container Toolkit の索引取得要求を作成します。システム全体のソース設定は変更せず、一時設定は終了時に削除します。どちらかのソースファイルを読み取れない場合は停止します。CUDA・GPU ドライバ用や Ubuntu のリポジトリは対象外です。Ubuntu 提供の依存パッケージの解決には、既存の Ubuntu 索引が別途必要です。
+`set-update` は `add-sources` で配置した `docker.sources` と `nvidia-container-toolkit.list` だけを一時的な APT 設定で参照し、Docker・NVIDIA Container Toolkit の索引取得要求を作成します。システム全体のソース設定は変更せず、一時設定は終了時に削除します。どちらかのソースファイルを読み取れない場合は停止します。CUDA・GPU ドライバ用や Ubuntu のリポジトリは対象外です。Ubuntu 提供の依存パッケージの解決には、既存の Ubuntu 索引が別途必要です。
 
 両方式とも `bundle/repositories-update/update-bundle.zip` と転送照合用の `SHA256SUMS` を作成します。取得終了コードや ZIP のハッシュだけでは、署名・索引の完全性・取得漏れを保証しません。取り込み前に取得内容を検証してください。Ubuntu の索引更新は含まれません。
 
@@ -275,16 +305,12 @@ sudo apt-offline install /tmp/nvidia-595-server-open-bundle.zip
 
 ### **Step 7: インストール計画をシミュレーション**
 
-**対象ホスト上で、手動でシミュレーションのみを実行:**
+**対象ホスト上で、共通処理の `install` をシミュレーションだけで実行:**
 
-`get_sig_* ... install` はシミュレーション成功後に実インストールまで進むため、この確認段階では使いません。
+`--dry-run` または `-n` を指定すると、`apt-get` のシミュレーション後に終了し、実インストールには進みません。
 
 ```bash
-sudo apt-get install -y -s -V \
-  linux-headers-$(uname -r) \
-  nvidia-driver-595-server-open \
-  nvidia-fabricmanager-595 \
-  libnvidia-nscq-595
+./get_sig_nvidia-driver-595-server-open.sh install --dry-run
 ```
 
 **確認項目:**
@@ -348,7 +374,7 @@ systemctl status nvidia-fabricmanager.service
 共通処理を読み込む各パッケージ用 `get_sig_*` スクリプトは以下のコマンドをサポートします。`get_sig_common.sh` 自体は直接実行せず、呼び出し側と同じディレクトリに配置してください。
 
 ```bash
-./get_sig_nvidia-driver-595-server-open.sh {set|get|copy|install}
+./get_sig_nvidia-driver-595-server-open.sh {set|get|copy|install [--dry-run|-n]}
 ```
 
 | 引数 | 実行場所 | 処理内容 |
@@ -356,7 +382,7 @@ systemctl status nvidia-fabricmanager.service
 | `set` | 対象ホスト | sig ファイルを作成 |
 | `get` | オンラインホスト | sig からバンドルを作成（`bundle/` ディレクトリに出力） |
 | `copy` | 対象ホスト | バンドルを APT キャッシュに追加 |
-| `install` | 対象ホスト | `-s` でシミュレーション後、成功時に `-y` で確認待ちなく実インストール |
+| `install` | 対象ホスト | `-s` でシミュレーション後、成功時に `-y` で実インストール。`--dry-run` / `-n` 指定時はシミュレーションのみ |
 
 **使用例:**
 
@@ -370,7 +396,10 @@ systemctl status nvidia-fabricmanager.service
 # Step 6 相当：対象ホストでキャッシュ追加
 ./get_sig_nvidia-driver-595-server-open.sh copy
 
-# Step 7-8 相当：対象ホストでインストール
+# Step 7 相当：対象ホストでシミュレーションのみ
+./get_sig_nvidia-driver-595-server-open.sh install --dry-run
+
+# Step 8 相当：計画確認後、対象ホストで実インストール
 ./get_sig_nvidia-driver-595-server-open.sh install
 ```
 
@@ -451,7 +480,7 @@ systemctl status nvidia-fabricmanager.service
 
 ### 1. 前提条件を確認する
 
-- 両ホストに `get_sig_docker_nvidia.sh` と `get_sig_common.sh` を同じディレクトリに置き、以降はそのディレクトリから実行します。
+- 両ホストに `get_sig_docker_nvidia.sh`、`get_sig_common.sh`、`manage_repo_keys.sh` を同じディレクトリに置き、以降はそのディレクトリから実行します。
 - 両ホストに `apt-offline` を用意します。オンライン側には `curl`・`gpg`・`apt-get`、対象側には `gpg`・`sudo` も必要です。
 - 対象ホストでは GPU ドライバが導入済みで、`nvidia-smi` が正常に動くことを確認します。
 - Ubuntu 提供の依存パッケージを解決するため、対象の Ubuntu リポジトリ索引も別途準備します。以下の `get-update` が取得するのは Docker・NVIDIA Container Toolkit の索引のみです。
@@ -471,7 +500,7 @@ nvidia-smi
 ### 2. オンラインホストで公開鍵と索引を取得する
 
 ```bash
-bash ./get_sig_docker_nvidia.sh get-keys
+bash ./get_sig_docker_nvidia.sh get-keys noble amd64
 bash ./get_sig_docker_nvidia.sh get-update noble amd64
 ```
 
@@ -488,6 +517,8 @@ repo-keys/
   docker.asc
   nvidia.asc
   nvidia-container-toolkit.gpg
+  docker.sources
+  nvidia-container-toolkit.list
 bundle/repositories-update/
   update-bundle.zip
   SHA256SUMS

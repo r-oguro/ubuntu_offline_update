@@ -14,7 +14,6 @@ packages=(
   libnvidia-container-tools
   libnvidia-container1
 )
-key_dir=./repo-keys
 update_sig=./sig/repositories-update.sig
 update_dir=./bundle/repositories-update
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -151,58 +150,6 @@ EOF
   sudo -K
 )
 
-function get_keys() {
-  echo "Docker・NVIDIAの公開鍵をダウンロードします: $key_dir"
-  confirm_overwrite "$key_dir/docker.asc" "$key_dir/nvidia.asc" \
-    "$key_dir/nvidia-container-toolkit.gpg"
-  mkdir -p -m 700 "$key_dir"
-  curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o "$key_dir/docker.asc"
-  curl -fsSL https://nvidia.github.io/libnvidia-container/gpgkey -o "$key_dir/nvidia.asc"
-  gpg --show-keys --with-fingerprint "$key_dir/docker.asc"
-  gpg --show-keys --with-fingerprint "$key_dir/nvidia.asc"
-  gpg --batch --yes --dearmor --output "$key_dir/nvidia-container-toolkit.gpg" "$key_dir/nvidia.asc"
-  echo "各フィンガープリントを独立した信頼できる経路で確認してください。"
-}
-
-function install_keys() {
-  echo "Docker・NVIDIAの公開鍵を配置します: /etc/apt/keyrings"
-  gpg --show-keys --with-fingerprint "$key_dir/docker.asc"
-  gpg --show-keys --with-fingerprint "$key_dir/nvidia-container-toolkit.gpg"
-  confirm "両方のフィンガープリントを独立した信頼できる経路で確認しましたか"
-  confirm_overwrite /etc/apt/keyrings/docker.asc \
-    /etc/apt/keyrings/nvidia-container-toolkit.gpg
-  sudo install -d -m 0755 /etc/apt/keyrings
-  sudo install -m 0644 "$key_dir/docker.asc" /etc/apt/keyrings/docker.asc
-  sudo install -m 0644 "$key_dir/nvidia-container-toolkit.gpg" \
-    /etc/apt/keyrings/nvidia-container-toolkit.gpg
-  sudo -K
-}
-
-function add_sources() {
-  echo "Docker・NVIDIAのAPTソース設定ファイルを作成します: /etc/apt/sources.list.d"
-  . /etc/os-release
-  local codename="${UBUNTU_CODENAME:-$VERSION_CODENAME}"
-  local arch
-  arch="$(dpkg --print-architecture)"
-  printf 'Ubuntu: %s, architecture: %s\n' "$codename" "$arch"
-  confirm "OS・アーキテクチャと、別名の既存ソースとの重複がないことを確認しましたか"
-  confirm_overwrite /etc/apt/sources.list.d/docker.sources \
-    /etc/apt/sources.list.d/nvidia-container-toolkit.list
-  sudo tee /etc/apt/sources.list.d/docker.sources > /dev/null <<EOF
-Types: deb
-URIs: https://download.docker.com/linux/ubuntu
-Suites: $codename
-Components: stable
-Architectures: $arch
-Signed-By: /etc/apt/keyrings/docker.asc
-EOF
-  sudo tee /etc/apt/sources.list.d/nvidia-container-toolkit.list > /dev/null <<'EOF'
-deb [signed-by=/etc/apt/keyrings/nvidia-container-toolkit.gpg] https://nvidia.github.io/libnvidia-container/stable/deb/$(ARCH) /
-EOF
-  echo "ソースを追加しました。パッケージ取得要求の作成前に索引をオフラインで取り込んでください。"
-  sudo -K
-}
-
 case "${1-}" in
   set-update)
     set_update
@@ -223,24 +170,25 @@ case "${1-}" in
     exit 0
     ;;
   get-keys)
-    sudo -K
-    get_keys
+    if [ "$#" -ne 3 ]; then
+      echo "使用方法: $0 get-keys <Ubuntuコード名> <APTアーキテクチャ>" >&2
+      exit 1
+    fi
+    bash "$SCRIPT_DIR/manage_repo_keys.sh" get-keys "$2" "$3" docker nvidia-container
     exit 0
     ;;
-  install-keys)
-    sudo -K
-    install_keys
-    exit 0
-    ;;
-  add-sources)
-    sudo -K
-    add_sources
+  install-keys|add-sources)
+    if [ "$#" -ne 1 ]; then
+      echo "使用方法: $0 $1" >&2
+      exit 1
+    fi
+    bash "$SCRIPT_DIR/manage_repo_keys.sh" "$1" docker nvidia-container
     exit 0
     ;;
   ""|-h|--help)
     echo ""
-    echo "使用方法: $0 {get-keys|get-update [<コード名> <アーキテクチャ>]|install-keys|add-sources|copy-update|set-update|get-update-from-sig}"
-    echo "  get-keys     : 公開鍵を取得                       (オンラインホストで実行)"
+    echo "使用方法: $0 {get-keys <コード名> <アーキテクチャ>|get-update [<コード名> <アーキテクチャ>]|install-keys|add-sources|copy-update|set-update|get-update-from-sig}"
+    echo "  get-keys     : 公開鍵とAPTソース定義を取得        (オンラインホストで実行)"
     echo "  get-update   : 指定したOS・CPU用の索引を新規取得  (オンラインホストで実行)"
     echo "                 例: $0 get-update noble amd64"
     echo "                 引数省略時: noble amd64"
