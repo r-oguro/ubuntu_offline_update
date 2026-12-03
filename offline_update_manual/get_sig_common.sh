@@ -1,6 +1,17 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
+filtered_packages=()
+for package in "${packages[@]}"; do
+  if [[ $package == linux-headers-*-microsoft-standard-WSL2 ]]; then
+    printf 'WSL2用カーネルヘッダーを対象から除外します: %s\n' "$package"
+  else
+    filtered_packages+=("$package")
+  fi
+done
+packages=("${filtered_packages[@]}")
+unset filtered_packages package
+
 function set_sig() {
   echo "sigファイルを作成します: $file_sig"
   mkdir -p "$(dirname $file_sig)"
@@ -38,13 +49,20 @@ function install_packages() {
     sudo -K
     return 1
   fi
+  echo "必要なdebがAPTキャッシュに揃っているか確認します"
+  if ! sudo apt-get --download-only --no-download -V install -y "${packages[@]}" >/dev/null 2>&1; then
+    echo "APTキャッシュの確認に失敗しました。インストールを中止します。" >&2
+    sudo -K
+    return 1
+  fi
   if [[ $dry_run == true ]]; then
+    echo "シミュレーションが成功しました。"
     echo "--dry-run指定のため、シミュレーションのみで終了します。"
     sudo -K
     return 0
   fi
   echo "シミュレーションが成功しました。パッケージをインストールします。"
-  sudo apt-get install -y -V "${packages[@]}"
+  sudo apt-get install --no-download -y -V "${packages[@]}"
   sudo -K
 }
 

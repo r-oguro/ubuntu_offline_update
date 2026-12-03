@@ -15,6 +15,7 @@
 | `get_sig_nvidia-driver-595-server-open.sh` | 両ホスト | NVIDIA Driver 595 server-open の要求作成・取得・取り込み・導入 |
 | `get_sig_nvidia-driver-615-server-open.sh` | 両ホスト | NVIDIA Driver 615 server-open の要求作成・取得・取り込み・導入 |
 | `get_sig_nvidia-driver-580-server-open.sh` | 両ホスト | NVIDIA Driver 580 server-open の要求作成・取得・取り込み・導入 |
+| `get_sig_nvidia-driver-570-server.sh` | 両ホスト | Ubuntu 2025年4月2日の570 server・server-openの取得と導入 |
 | `get_sig_etckeeper.sh` | 両ホスト | etckeeper の要求作成・取得・取り込み・導入 |
 | `get_sig_docker_nvidia.sh` | 両ホスト | Docker・NVIDIA の鍵・ソース・索引の準備と、Docker Engine・Container Toolkit の要求作成・取得・取り込み・導入 |
 | `manage_repo_keys.sh` | 両ホスト | 選択したリポジトリの公開鍵取得・配置・ソース設定と、鍵を指定した索引取り込み |
@@ -43,9 +44,52 @@ bash ./manage_repo_keys.sh add-sources docker nvidia-container cuda2404
 bash ./manage_repo_keys.sh import-index ./bundle/update.zip ubuntu docker nvidia-container cuda2404
 ```
 
-`ubuntu` は対象ホストの `/usr/share/keyrings/ubuntu-archive-keyring.gpg` を使用し、`import-index` でのみ指定できます。選択した鍵は一時的に ZIP 全体へ信頼され、APT のリポジトリごとの `Signed-By` と同じ分離は行いません。信頼する索引だけを指定し、取り込みログと `apt-cache policy` を確認してください。`get_sig_docker_nvidia.sh` の各コマンドも Docker と NVIDIA Container Toolkit を対象とし、`get-keys` には対象のコード名とAPTアーキテクチャを渡します。
+`ubuntu` は対象ホストの `/usr/share/keyrings/ubuntu-archive-keyring.gpg` を使用し、`import-index` でのみ指定できます。選択した鍵は一時的に ZIP 全体へ信頼され、APT のリポジトリごとの `Signed-By` と同じ分離は行いません。信頼する索引だけを指定し、取り込みログと `apt-cache policy` を確認してください。`get_sig_docker_nvidia.sh` の各コマンドも Docker と NVIDIA Container Toolkit を対象とします。`get-keys` のコード名とAPTアーキテクチャは両方省略でき、省略時は `noble amd64` を使用します。変更する場合は2つとも指定してください。
 
 公式手順: [Docker Engine](https://docs.docker.com/engine/install/ubuntu/)、[NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)、[NVIDIA Driver](https://docs.nvidia.com/datacenter/tesla/driver-installation-guide/latest/ubuntu.html)。
+
+---
+
+## NVIDIA Driver 570 の導入
+
+以下は通常の Ubuntu 24.04（noble）amd64 用で、WSL2 は対象外です。2025年4月2日の Ubuntu 公式スナップショットを使い、570 server のヘッドレス版を DKMS で導入します。標準は非 open で、open はコマンドの前に `--open` を指定します。当時 `ubuntu-drivers --gpgpu install nvidia:570-server` が実際に選択したパッケージは GPU・カーネル・設定によって異なるため、この構成が当時と完全に同一とは限りません。両ホストでこのディレクトリをカレントディレクトリとし、`get_sig_nvidia-driver-570-server.sh`、`get_sig_common.sh`、`manage_repo_keys.sh` を配置します。対象ホストには通常の Ubuntu の署名検証済み索引と公開鍵も必要です。GPU・カーネルとの互換性、Secure Boot、および既存ドライバへの影響を事前に確認してください。
+
+以下は非 open の例です。open を使用する場合は両ホストで `set`・`get`・`copy`・`install` の前に `--open` を指定し、`sig/nvidia-570-server-open.sig` と `bundle/nvidia-570-server-open-bundle.zip` を転送してください。索引は両版で共通です。
+
+```bash
+# オンラインホスト: Ubuntuスナップショットの索引を取得
+bash ./get_sig_nvidia-driver-570-server.sh get-update
+# bundle/nvidia-570-repositories-update/ を対象ホストへ転送
+
+# 対象ホスト: 索引を検証・取り込み
+bash ./get_sig_nvidia-driver-570-server.sh copy-update
+# パッケージ取得要求を作成
+bash ./get_sig_nvidia-driver-570-server.sh set
+# sig/nvidia-570-server.sig をオンラインホストへ転送
+
+# オンラインホスト
+bash ./get_sig_nvidia-driver-570-server.sh get
+# bundle/nvidia-570-server-bundle.zip を対象ホストへ転送
+
+# 対象ホスト: 取得内容と転送前後の整合性を確認後
+bash ./get_sig_nvidia-driver-570-server.sh copy
+bash ./get_sig_nvidia-driver-570-server.sh install --dry-run
+# 計画を確認・承認した場合のみ
+bash ./get_sig_nvidia-driver-570-server.sh install
+```
+
+open の例: `bash ./get_sig_nvidia-driver-570-server.sh --open set`、
+`bash ./get_sig_nvidia-driver-570-server.sh --open install --dry-run`。
+
+`get-update` は Ubuntu スナップショット `20250402T145959Z` の `noble-updates` 索引を独立した APT 設定で取得します。`copy-update` は同梱の SHA256SUMS を照合し、対象ホストの Ubuntu アーカイブ鍵で署名を検証します。同梱ハッシュは独立した真正性の確認ではなく、取得漏れも保証しません。索引と deb の内容を確認してください。
+
+索引 ZIP の名前は `nvidia-570-repositories-update-bundle.zip` です。以前の `update-bundle.zip` とその `SHA256SUMS` は新しい名前では使用できないため、`get-update` で再取得してください。旧 ZIP は自動削除されません。
+
+ヘッドレスドライバとその570系依存パッケージは `570.86.15-0ubuntu0.24.04.4`、Fabric Manager と NSCQ は `570.86.15-0ubuntu0.24.04.1` を指定します。`set`・`install` のみ一時的にスナップショットを参照し、他の依存関係や実行カーネルのヘッダーは既存の Ubuntu 索引も利用します。古い索引のため、スナップショットに限り APT の有効期限検査を無効にします。旧スクリプトの sig と bundle は使わず、再作成・再取得してください。
+
+**この旧版にはその後のセキュリティ修正が含まれません。** 運用上のリスクを評価してください。導入はダウングレードや既存パッケージの削除を伴う場合があります。`install --dry-run` で変更計画とキャッシュを確認し、実インストール時にも表示される計画を確認・承認してください。既存の 580 パッケージがすべて削除される保証はありません。
+
+スナップショットの設定や APT の優先順位は永続変更しません。後の通常のアップグレードでは新しいドライバや Ubuntu の移行用パッケージが選ばれる可能性があります。更新前に候補と変更計画を確認してください。
 
 ---
 
@@ -307,7 +351,7 @@ sudo apt-offline install /tmp/nvidia-595-server-open-bundle.zip
 
 **対象ホスト上で、共通処理の `install` をシミュレーションだけで実行:**
 
-`--dry-run` または `-n` を指定すると、`apt-get` のシミュレーション後に終了し、実インストールには進みません。
+`--dry-run` または `-n` を指定すると、`apt-get` のシミュレーションと必要なdebのAPTキャッシュ確認後に終了し、実インストールには進みません。両方が成功した場合のみ正常完了とします。
 
 ```bash
 ./get_sig_nvidia-driver-595-server-open.sh install --dry-run
@@ -339,7 +383,7 @@ sudo apt-get install --no-download -V \
 ```
 
 **注意:**
-- `--no-download` は自動的には使用されません
+- スクリプトの実インストールには `--no-download` が付き、不足debをネットワークから取得しません
 - インストール前にシミュレーションで内容を必ず確認してください
 - 依存パッケージがすべてローカルキャッシュに揃っていることを確認してください
 
@@ -371,7 +415,11 @@ systemctl status nvidia-fabricmanager.service
 
 ### **get_sig_* スクリプトの共通インターフェース**
 
-共通処理を読み込む各パッケージ用 `get_sig_*` スクリプトは以下のコマンドをサポートします。`get_sig_common.sh` 自体は直接実行せず、呼び出し側と同じディレクトリに配置してください。
+共通処理を読み込む各パッケージ用 `get_sig_*` スクリプトは以下のコマンドをサポートします。`get_sig_common.sh` 自体は直接実行せず、呼び出し側と同じディレクトリに配置してください。570 用スクリプトの `set`・`install` は上記の専用処理を使います。
+
+共通処理の開始時に、`packages` 配列から `linux-headers-*-microsoft-standard-WSL2`
+に一致する要素を除外し、除外したパッケージ名を表示します。通常のカーネルヘッダーや
+その他のパッケージは変更しません。
 
 ```bash
 ./get_sig_nvidia-driver-595-server-open.sh {set|get|copy|install [--dry-run|-n]}
@@ -382,7 +430,17 @@ systemctl status nvidia-fabricmanager.service
 | `set` | 対象ホスト | sig ファイルを作成 |
 | `get` | オンラインホスト | sig からバンドルを作成（`bundle/` ディレクトリに出力） |
 | `copy` | 対象ホスト | バンドルを APT キャッシュに追加 |
-| `install` | 対象ホスト | `-s` でシミュレーション後、成功時に `-y` で実インストール。`--dry-run` / `-n` 指定時はシミュレーションのみ |
+| `install` | 対象ホスト | `-s` のシミュレーションとAPTキャッシュ確認後、両方成功した場合に `-y` で実インストール。`--dry-run` / `-n` 指定時は確認まで |
+
+実インストールには `--no-download` を指定します。`-s` のシミュレーション直後に、
+同じパッケージ一覧で次のAPTキャッシュ確認を実行します。
+`--download-only` は導入を行わず、`--no-download` はネットワーク取得を禁止します。
+`install -n` / `install --dry-run` もこの確認まで実行します。
+どちらかが失敗した場合はエラー終了し、実インストールへ進みません。
+
+```bash
+sudo -A apt-get --download-only --no-download -V install "${packages[@]}"
+```
 
 **使用例:**
 
@@ -425,6 +483,32 @@ systemctl status nvidia-fabricmanager.service
 - 対象パッケージがリポジトリに存在するか
 - sig ファイルの内容が正しいか（apt-offline set を再実行）
 ```
+
+`curl` ではHTTP取得が成功し、User-Agentを `Python-urllib/3.12` にすると403、
+`apt-offline/1.8.5` にすると成功する場合は、オンラインホストで
+`fix_apt_offline_user_agent.sh` を使用できます。
+
+```bash
+bash ./fix_apt_offline_user_agent.sh
+```
+
+このスクリプトは `/usr/lib/python3/dist-packages/apt_offline_core/AptOfflineCoreLib.py`
+の取得処理にUser-Agentを設定します。プロキシ・TLS設定は変更しません。
+変更前のファイルを同じ場所の `.before-user-agent` に保存し、既存バックアップや
+想定した取得処理がない場合は停止します。対象ホストへの適用は不要です。
+パッケージ更新で修正が上書きされる可能性があり、HTTPSのCA証明書エラーは別途解決が必要です。
+元に戻す場合は次を実行します（パッケージ更新後に古いバックアップを戻さないでください）。
+
+```bash
+sudo -A cp -p \
+  /usr/lib/python3/dist-packages/apt_offline_core/AptOfflineCoreLib.py.before-user-agent \
+  /usr/lib/python3/dist-packages/apt_offline_core/AptOfflineCoreLib.py
+```
+
+### WSLでHTTPS取得がCA証明書エラーになる場合
+
+原因・調査結果・WindowsからのCA取得・WSLへの登録手順・Git登録上の注意は、
+[CA証明書エラーと対処報告](./ca_certificate_report.md) を参照してください。
 
 ### `apt-get install` が依存パッケージ不足で失敗する場合
 
@@ -504,7 +588,7 @@ bash ./get_sig_docker_nvidia.sh get-keys noble amd64
 bash ./get_sig_docker_nvidia.sh get-update noble amd64
 ```
 
-両引数を省略して `get-update` と実行しても `noble amd64` になります。新方式では対象ホストの `set-update` と sig の事前搬出は不要です。
+`get-keys` と `get-update` は、両引数を省略して実行しても `noble amd64` になります。変更する場合は2つとも指定してください。新方式では対象ホストの `set-update` と sig の事前搬出は不要です。
 
 表示された Docker・NVIDIA の公開鍵のフィンガープリントを、独立した信頼できる経路で確認します。取得ログも確認し、索引の取得漏れや不整合がないことを確認してください。取得終了コード0や同梱ハッシュだけで索引の真正性・完全性が保証されるわけではありません。
 
@@ -584,7 +668,7 @@ sudo apt-get --no-download -V install "${packages[@]}"
 
 `--no-download` により不足 deb をネットワークから補充しません。不足や依存関係エラーがあれば中止し、索引・計画・取得内容を見直してください。パッケージ導入時に Docker 等のサービスが起動・再起動する場合があります。
 
-スクリプトの `install` でも導入できますが、シミュレーション成功直後に `-y` で実導入し、`--no-download` は付きません。上記はその代わりに手動確認を残す手順です。
+スクリプトの `install` でも導入できますが、シミュレーションとAPTキャッシュ確認の成功直後に `--no-download -y` で実導入します。上記はその代わりに手動確認を残す手順です。
 
 ### 8. NVIDIA ランタイムを設定し、状態を確認する
 

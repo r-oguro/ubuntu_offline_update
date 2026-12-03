@@ -170,11 +170,15 @@ case "${1-}" in
     exit 0
     ;;
   get-keys)
-    if [ "$#" -ne 3 ]; then
-      echo "使用方法: $0 get-keys <Ubuntuコード名> <APTアーキテクチャ>" >&2
+    shift
+    if [ "$#" -eq 0 ]; then
+      set -- noble amd64
+    fi
+    if [ "$#" -ne 2 ]; then
+      echo "使用方法: $0 get-keys [<Ubuntuコード名> <APTアーキテクチャ>] (省略時: noble amd64)" >&2
       exit 1
     fi
-    bash "$SCRIPT_DIR/manage_repo_keys.sh" get-keys "$2" "$3" docker nvidia-container
+    bash "$SCRIPT_DIR/manage_repo_keys.sh" get-keys "$1" "$2" docker nvidia-container
     exit 0
     ;;
   install-keys|add-sources)
@@ -187,8 +191,10 @@ case "${1-}" in
     ;;
   ""|-h|--help)
     echo ""
-    echo "使用方法: $0 {get-keys <コード名> <アーキテクチャ>|get-update [<コード名> <アーキテクチャ>]|install-keys|add-sources|copy-update|set-update|get-update-from-sig}"
+    echo "使用方法: $0 {get-keys [<コード名> <アーキテクチャ>]|get-update [<コード名> <アーキテクチャ>]|install-keys|add-sources|copy-update|set-update|get-update-from-sig}"
     echo "  get-keys     : 公開鍵とAPTソース定義を取得        (オンラインホストで実行)"
+    echo "                 例: $0 get-keys noble amd64"
+    echo "                 引数省略時: noble amd64"
     echo "  get-update   : 指定したOS・CPU用の索引を新規取得  (オンラインホストで実行)"
     echo "                 例: $0 get-update noble amd64"
     echo "                 引数省略時: noble amd64"
