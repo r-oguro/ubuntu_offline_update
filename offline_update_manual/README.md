@@ -83,7 +83,7 @@ apt-offline がまだ対象ホストにインストールされていない場�
 ```bash
 cd /path/to/ubuntu_offline_update_test/offline_update_manual
 sudo apt-get update
-./download_deb_apt-offline.sh
+bash ./download_deb_apt-offline.sh
 ```
 
 成功すると、実行したディレクトリに `apt-offline-pkg.tar.gz` が作成されます。
@@ -91,21 +91,20 @@ sudo apt-get update
 **対象ホストへ転送:**
 
 ```bash
-scp apt-offline-pkg.tar.gz install_deb_apt-offline.sh user@offline-host:/tmp/
+scp apt-offline-pkg.tar.gz \
+  user@offline-host:/path/to/ubuntu_offline_update_test/offline_update_manual
 ```
 
 **対象ホスト上で:**
 
 ```bash
-cd /tmp
-chmod +x install_deb_apt-offline.sh
-./install_deb_apt-offline.sh
+bash ./install_deb_apt-offline.sh
 ```
 
 別の場所にアーカイブを置いた場合は引数で指定：
 
 ```bash
-./install_deb_apt-offline.sh /path/to/apt-offline-pkg.tar.gz
+bash ./install_deb_apt-offline.sh /path/to/apt-offline-pkg.tar.gz
 ```
 
 このスクリプトは以下を実行します：
@@ -122,10 +121,7 @@ chmod +x install_deb_apt-offline.sh
 **対象ホスト上で:**
 
 ```bash
-cd /path/to/ubuntu_offline_update_test/offline_update_manual
-apt-cache policy nvidia-driver-595-server-open nvidia-fabricmanager-595 libnvidia-nscq-595
-chmod +x ./get_sig_nvidia-driver-595-server-open.sh
-./get_sig_nvidia-driver-595-server-open.sh set
+bash ./get_sig_nvidia-driver-595-server-open.sh set
 ```
 
 候補バージョンと提供元が意図したものか確認してください。
@@ -155,7 +151,8 @@ chmod +x ./get_sig_nvidia-driver-595-server-open.sh
 **対象ホストから転送:**
 
 ```bash
-scp ./sig/nvidia-595-server-open.sig user@download-host:/tmp/
+scp ./sig/nvidia-595-server-open.sig \
+  user@download-host:/path/to/ubuntu_offline_update_test/offline_update_manual/sig/
 ```
 
 ---
@@ -180,7 +177,8 @@ sudo apt-offline get --bundle /tmp/nvidia-595-server-open-bundle.zip \
 **オンラインホストから転送:**
 
 ```bash
-scp /tmp/nvidia-595-server-open-bundle.zip user@offline-host:/tmp/
+scp /tmp/nvidia-595-server-open-bundle.zip \
+  user@offline-host:/path/to/ubuntu_offline_update_test/offline_update_manual/bundle/
 ```
 
 ---
@@ -190,7 +188,7 @@ scp /tmp/nvidia-595-server-open-bundle.zip user@offline-host:/tmp/
 **対象ホスト上で:**
 
 ```bash
-sudo apt-offline install /tmp/nvidia-595-server-open-bundle.zip
+bash ./get_sig_nvidia-driver-595-server-open.sh copy
 ```
 
 このコマンドは、バンドル内の `.deb` ファイルを APT のローカルキャッシュに追加します。ドライバを実際にインストールするわけではありません。
@@ -204,7 +202,8 @@ sudo apt-offline install /tmp/nvidia-595-server-open-bundle.zip
 `--dry-run` または `-n` を指定すると、`apt-get` のシミュレーションと必要なdebのAPTキャッシュ確認後に終了し、実インストールには進みません。両方が成功した場合のみ正常完了とします。
 
 ```bash
-./get_sig_nvidia-driver-595-server-open.sh install --dry-run
+cd /path/to/ubuntu_offline_update_test/offline_update_manual  
+bash ./get_sig_nvidia-driver-595-server-open.sh install --dry-run
 ```
 
 **確認項目:**
@@ -220,7 +219,7 @@ sudo apt-offline install /tmp/nvidia-595-server-open-bundle.zip
 計画を確認・承認した場合のみ実行：
 
 ```bash
-./get_sig_nvidia-driver-595-server-open.sh install
+bash ./get_sig_nvidia-driver-595-server-open.sh install
 ```
 
 または、ダウンロードを禁止し、APT の対話確認を残して手動で実行：
@@ -252,7 +251,6 @@ sudo reboot
 ---
 
 ### **Step 10: インストール後の確認**
-
 **再起動後:**
 
 ```bash
