@@ -3,4 +3,6 @@ offline_update_manual/bundle/*.zip
 offline_update_manual/apt-offline-pkg.tar.gz
 offline_update_manual/repo-keys/*.asc
 offline_update_manual/repo-keys/*.gpg
+offline_update_manual/repo-keys/*.list
+offline_update_manual/repo-keys/*.sources
 offline_update_manual/bundle/repositories-update
