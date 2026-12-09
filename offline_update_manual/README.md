@@ -202,7 +202,7 @@ bash ./get_sig_nvidia-driver-595-server-open.sh copy
 `--dry-run` または `-n` を指定すると、`apt-get` のシミュレーションと必要なdebのAPTキャッシュ確認後に終了し、実インストールには進みません。両方が成功した場合のみ正常完了とします。
 
 ```bash
-cd /path/to/ubuntu_offline_update_test/offline_update_manual  
+cd /path/to/ubuntu_offline_update_test/offline_update_manual
 bash ./get_sig_nvidia-driver-595-server-open.sh install --dry-run
 ```
 
