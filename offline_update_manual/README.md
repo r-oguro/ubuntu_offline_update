@@ -14,6 +14,7 @@
 
 | スクリプト | 実行場所 | 役割 |
 |-----------|--------|------|
+| `create_apt-offlnie-pkg.sh` | オンラインホスト | 事前準備として `apt-offline-pkg.tar.gz`、`sig/update.sig`、`bundle/update.zip`、`repo-keys/*` を一括作成 |
 | `download_deb_apt-offline.sh` | オンラインホスト | apt-offline 本体とその依存パッケージを取得し、`apt-offline-pkg.tar.gz` を作成 |
 | `install_deb_apt-offline.sh` | 対象ホスト | `apt-offline-pkg.tar.gz` を展開してインストール |
 | `get_sig_nvidia-driver-595-server-open.sh` | 両ホスト | NVIDIA Driver 595 server-open の要求作成・取得・取り込み・導入 |
@@ -33,9 +34,10 @@
 
 ```
 【オンラインホスト】              【対象ホスト】
-   ├─ apt-offline をダウンロード
-   │   ↓ apt-offline-pkg.tar.gz
-   │   ════════════════════════════════→ インストール
+   ├─ 事前準備（create_apt-offlnie-pkg.sh）
+   │   ↓ apt-offline-pkg.tar.gz, bundle/update.zip, repo-keys/*
+   │   ════════════════════════════════→ apt-offline をインストール
+   │                                      ├─ 索引を取り込み（update.zip）
    │                                      ├─ sigを作成
    │                                      └─ sigを転送
    │                              sig file
@@ -76,28 +78,62 @@
 
 ## 📖 詳細手順
 
-### **Step 1: apt-offline をインストール**
+### **事前準備: オンラインホストで配布物を作成**
 
-apt-offline がまだ対象ホストにインストールされていない場合、この手順を実行します。
+対象ホストでの作業を始める前に、オンラインホストで `create_apt-offlnie-pkg.sh` を実行し、対象ホストへ渡す apt-offline 本体、APT 索引バンドル、リポジトリ公開鍵をまとめて作成します。
 
 **オンラインホスト上で:**
 
 ```bash
 cd /path/to/ubuntu_offline_update_test/offline_update_manual
-sudo apt-get update
-bash ./download_deb_apt-offline.sh
+bash ./create_apt-offlnie-pkg.sh
 ```
 
-成功すると、実行したディレクトリに `apt-offline-pkg.tar.gz` が作成されます。
+このスクリプトは次の処理を順に実行します。
 
-**対象ホストへ転送:**
+| 処理 | 実行コマンド | 作成されるファイル |
+|---|---|---|
+| オンラインホストの APT 索引を更新 | `sudo apt-get update` | （オンラインホストの `/var/lib/apt/lists/` を更新） |
+| apt-offline 本体と依存パッケージを取得 | `bash download_deb_apt-offline.sh` | `apt-offline-pkg.tar.gz` |
+| 索引更新用の要求を作成 | `sudo apt-offline set sig/update.sig --update` | `sig/update.sig` |
+| 索引をダウンロードしてバンドル化 | `sudo apt-offline get sig/update.sig --bundle bundle/update.zip` | `bundle/update.zip` |
+| リポジトリの公開鍵とソース定義を取得（予防的な処置） | `bash manage_repo_keys.sh get-keys noble amd64 docker nvidia-container cuda2404` | `repo-keys/` 配下の鍵とソース定義 |
+
+`sig/update.sig` は**オンラインホスト自身の APT ソース設定**から作られるため、`bundle/update.zip` に含まれる索引もオンラインホストのソース設定に従います。オンラインホストは対象ホストと同じ Ubuntu リリース・CPU アーキテクチャとし、Ubuntu 公式リポジトリ（`noble`、`noble-updates`、`noble-security` の `multiverse` を含む）を対象ホストと同じように設定しておいてください。NVIDIA Driver 595 server-open（`nvidia-driver-595-server-open`、`nvidia-fabricmanager-595`、`libnvidia-nscq-595`）は Ubuntu 公式リポジトリの `noble-updates` / `noble-security` の `multiverse` から取得します。
+
+`repo-keys/` に取得する Docker・NVIDIA Container Toolkit・CUDA の公開鍵とソース定義は、今回の NVIDIA Driver 更新には使用しません。今後 Docker、NVIDIA Container Toolkit、CUDA を更新する場合に備えた予防的な処置です。対象ホストには Docker と NVIDIA Container Toolkit が導入済みですが、今回は更新しません。対象ホストのコード名・アーキテクチャが `noble` / `amd64` 以外の場合は、スクリプト内の `get-keys` の引数を変更してください。
+
+スクリプトが正常に終了したら、現地作業者には **`offline_update_manual/` のファイルすべて**（`*.sh` のスクリプト、`手順書.md` などを含む）を、事前準備で作成した次のファイルと一緒に渡します。事前準備で作成したファイルは、`offline_update_manual/` 内の同じ相対パスに置いたまま渡してください。
+
+- `apt-offline-pkg.tar.gz`
+- `sig/update.sig`
+- `bundle/update.zip`
+- `repo-keys/*`
+
+`offline_update_manual/` ディレクトリ全体を `offline_update_manual.tar.gz` にまとめ、承認済みの方法で渡します。
 
 ```bash
-scp apt-offline-pkg.tar.gz \
-  user@offline-host:/path/to/ubuntu_offline_update_test/offline_update_manual
+# 例：現地作業者向けの配布アーカイブを作成
+cd /path/to/ubuntu_offline_update_test
+tar -czf offline_update_manual.tar.gz offline_update_manual
+# 必要なファイルが1つずつ含まれていることを確認（「不足」が表示されたら渡さない）
+listing=$(tar -tzf offline_update_manual.tar.gz)
+for f in 手順書.md install_deb_apt-offline.sh get_sig_common.sh \
+    get_sig_nvidia-driver-595-server-open.sh \
+    apt-offline-pkg.tar.gz sig/update.sig bundle/update.zip; do
+  grep -qxF "offline_update_manual/$f" <<<"$listing" && echo "OK: $f" || echo "不足: $f"
+done
+grep -v '/\.gitkeep$' <<<"$listing" | grep -qE '^offline_update_manual/repo-keys/[^/]+$' \
+  && echo "OK: repo-keys/*" || echo "不足: repo-keys/*"
 ```
 
-**対象ホスト上で:**
+---
+
+### **Step 1: apt-offline をインストールし、APT 索引を取り込む**
+
+事前準備で作成したファイルを対象ホストへ転送済みであることを前提とします。
+
+**対象ホスト上で（apt-offline が未導入の場合のみ）:**
 
 ```bash
 bash ./install_deb_apt-offline.sh
@@ -113,6 +149,22 @@ bash ./install_deb_apt-offline.sh /path/to/apt-offline-pkg.tar.gz
 - `apt-get -s` でインストール計画を確認
 - 成功した場合のみ `--no-download`・`--no-upgrade`・`--no-remove` 付きで実際にインストール（`-y` により追加確認はありません）
 - 展開した一時ファイルを削除
+
+NVIDIA Driver 595 は Ubuntu 公式リポジトリから取得するため、索引の取り込み前に公開鍵やソースを追加する必要はありません。`repo-keys/` の鍵とソース定義は、今回の作業では対象ホストへ設定しません。
+
+**対象ホスト上で（APT 索引の取り込み）:**
+
+```bash
+sudo apt-offline install bundle/update.zip
+```
+
+この `install` はパッケージを導入するものではなく、`bundle/update.zip` の索引を対象ホストの APT 索引（通常 `/var/lib/apt/lists/`）へ取り込みます。オンラインで `apt update` を実行した場合と同様に、候補バージョンや取得元が変わります。ログに署名エラーや取得漏れがないことを確認し、595 の候補と提供元を確認してから Step 2 へ進んでください。
+
+```bash
+apt-cache policy nvidia-driver-595-server-open nvidia-fabricmanager-595 libnvidia-nscq-595
+```
+
+署名エラーが出た場合は、署名検証を無効にせず、公開鍵とソース設定を確認してください。
 
 ---
 
@@ -264,9 +316,9 @@ systemctl status nvidia-fabricmanager.service
 
 ## リポジトリ公開鍵の選択
 
-この作業は、Ubuntu 公式リポジトリ以外からパッケージを導入する場合に、そのリポジトリの署名を検証する公開鍵を登録し、APT のソースを設定するためです。Ubuntu 公式リポジトリだけを利用する場合は、Ubuntu の公開鍵が標準で登録済みのため、公開鍵を追加登録する必要はありません。Ubuntu 公式以外のリポジトリから Docker Engine・NVIDIA Container Toolkit・NVIDIA Driver などを導入するときは、そのリポジトリ用の公開鍵が必要です。対象ホストに必要な鍵とリポジトリがすでに正しく設定されている場合は、重複して追加せず、必要なものだけ選択してください。鍵とソースの設定だけではパッケージ候補は得られません。署名済み索引と deb は別途取得し、対象ホストへ搬入する必要があります。
+この作業は、Ubuntu 公式リポジトリ以外からパッケージを導入する場合に、そのリポジトリの署名を検証する公開鍵を登録し、APT のソースを設定するためです。Ubuntu 公式リポジトリだけを利用する場合は、Ubuntu の公開鍵が標準で登録済みのため、公開鍵を追加登録する必要はありません。Ubuntu 公式以外のリポジトリから Docker Engine・NVIDIA Container Toolkit・CUDA Toolkit などを導入するときは、そのリポジトリ用の公開鍵が必要です。今回の NVIDIA Driver 595 server-open への更新は Ubuntu 公式リポジトリ（`multiverse`）から取得するため、この節の作業は不要です。事前準備で取得する `docker`・`nvidia-container`・`cuda2404` の鍵とソース定義は、今後の更新に備えた予防的な処置です。対象ホストに必要な鍵とリポジトリがすでに正しく設定されている場合は、重複して追加せず、必要なものだけ選択してください。鍵とソースの設定だけではパッケージ候補は得られません。署名済み索引と deb は別途取得し、対象ホストへ搬入する必要があります。
 
-`manage_repo_keys.sh get-keys <コード名> <APTアーキテクチャ> <鍵>...` は、`docker`、`nvidia-container`、`cuda2404` の公開鍵とAPTソース定義をオンラインホストの `repo-keys/` に用意します。NVIDIA Container Toolkit の `.list` は公式URLから取得します。Docker と CUDA の定義は公式手順に記載された内容を、対象のコード名・アーキテクチャに合わせて作成します（両者とも単独で取得できる完成済み定義ファイルの配布URLはありません）。`cuda2404` は NVIDIA Driver と CUDA Toolkit が共有する Ubuntu 24.04（`ubuntu2404/x86_64`）リポジトリで、`noble` / `amd64` 専用です。既存のリポジトリは自動で削除・変更しませんので、重複や APT の優先順位を確認してください。鍵とリポジトリの設定だけでは、パッケージ候補やバージョンを保証しません。
+`manage_repo_keys.sh get-keys <コード名> <APTアーキテクチャ> <鍵>...` は、`docker`、`nvidia-container`、`cuda2404` の公開鍵とAPTソース定義をオンラインホストの `repo-keys/` に用意します。NVIDIA Container Toolkit の `.list` は公式URLから取得します。Docker と CUDA の定義は公式手順に記載された内容を、対象のコード名・アーキテクチャに合わせて作成します（両者とも単独で取得できる完成済み定義ファイルの配布URLはありません）。`cuda2404` は NVIDIA が提供する CUDA 用の Ubuntu 24.04（`ubuntu2404/x86_64`）リポジトリで、`noble` / `amd64` 専用です。今回の NVIDIA Driver 595 の取得には使用しません。既存のリポジトリは自動で削除・変更しませんので、重複や APT の優先順位を確認してください。鍵とリポジトリの設定だけでは、パッケージ候補やバージョンを保証しません。
 
 ```bash
 # オンラインホスト: 対象のUbuntuコード名・APTアーキテクチャと、必要なリポジトリを指定
@@ -279,7 +331,7 @@ bash ./manage_repo_keys.sh install-keys docker nvidia-container cuda2404
 bash ./manage_repo_keys.sh add-sources docker nvidia-container cuda2404
 ```
 
-`get-keys` は対象ホスト向けの Docker 設定（`docker.sources`）、NVIDIA Container Toolkit 設定（`nvidia-container-toolkit.list`）、および CUDA 設定（`cuda-ubuntu2404-x86_64.list`）を `repo-keys/` に置きます。NVIDIA Driver と CUDA Toolkit は同じ CUDA 設定を使います。対象ホストの `add-sources` はそれらを編集せず、指定されたファイルを `/etc/apt/sources.list.d/` へコピーします。取得・配置は既存ファイルの上書き確認を行い、既存ソースとの重複確認を求めます。署名済み索引は別途取得し、内容と転送前後の整合性を確認してください。`apt-offline` 1.8.5 で索引を取り込む場合は、必要な鍵だけを指定できます。
+`get-keys` は対象ホスト向けの Docker 設定（`docker.sources`）、NVIDIA Container Toolkit 設定（`nvidia-container-toolkit.list`）、および CUDA 設定（`cuda-ubuntu2404-x86_64.list`）を `repo-keys/` に置きます。CUDA 設定は将来 CUDA Toolkit などを更新する場合に使用するもので、Ubuntu 公式リポジトリから取得する NVIDIA Driver 595 には不要です。対象ホストの `add-sources` はそれらを編集せず、指定されたファイルを `/etc/apt/sources.list.d/` へコピーします。取得・配置は既存ファイルの上書き確認を行い、既存ソースとの重複確認を求めます。署名済み索引は別途取得し、内容と転送前後の整合性を確認してください。`apt-offline` 1.8.5 で索引を取り込む場合は、必要な鍵だけを指定できます。
 
 ```bash
 bash ./manage_repo_keys.sh import-index ./bundle/update.zip ubuntu docker nvidia-container cuda2404
